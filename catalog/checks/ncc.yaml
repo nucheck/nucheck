@@ -1,0 +1,77 @@
+# NCC (Cluster). Format siehe network.yaml.
+
+category: ncc
+checks:
+  - id: ncc.failed-checks
+    scope: cluster
+    severity: critical
+    legacy: ["NCC Status"]
+    title: { de: "NCC-Checks mit FAIL", en: "NCC checks with FAIL" }
+    expected: { de: "Keine fehlgeschlagenen NCC-Checks", en: "No failed NCC checks" }
+    description:
+      de: "Der Nutanix Cluster Check (NCC) überprüft die Konfiguration und den Betriebszustand des Clusters anhand eines definierten Best-Practices-Katalogs. Es wurden fehlgeschlagene NCC-Checks festgestellt, die auf Konfigurations- oder Betriebsprobleme hinweisen."
+      en: "The Nutanix Cluster Check (NCC) verifies the configuration and operational state of the cluster against a defined best-practice catalogue. Failed NCC checks were found that indicate configuration or operational problems."
+    recommendation:
+      de: ["Fehlgeschlagene NCC-Checks analysieren.", "Von Nutanix empfohlene Korrekturmaßnahmen umsetzen.", "NCC regelmäßig ausführen und überwachen."]
+      en: ["Analyse the failed NCC checks.", "Apply the corrective actions recommended by Nutanix.", "Run and monitor NCC regularly."]
+    sources: ["v1 ncc/<run>", "v1 ncc/run_summary"]
+    eval:
+      type: entities
+      source: "c.ncc.failed"
+      match: "true"
+      label: "x.checkId + (x.name ? ' – ' + x.name : '') + (x.entity ? ' (' + x.entity + ')' : '') + (x.message ? ': ' + x.message : '') + (x.kb ? ' [KB ' + x.kb + ']' : '')"
+      display: "c.ncc.failed.length ? c.ncc.failed.length + ' FAIL: ' + join(c.ncc.failed.map(function(x){ return x.name || x.checkId; }), 4) : tr('keine', 'none')"
+    params: { on_match: crit }
+
+  - id: ncc.warnings
+    scope: cluster
+    severity: low
+    title: { de: "NCC-Warnungen und Fehler", en: "NCC warnings and errors" }
+    expected: { de: "Keine WARN-/ERR-Ergebnisse", en: "No WARN/ERR results" }
+    description:
+      de: "Der letzte NCC-Lauf enthält Warnungen oder Ausführungsfehler. Diese weisen auf Abweichungen von Best Practices oder auf nicht ausführbare Checks hin."
+      en: "The last NCC run contains warnings or execution errors. They indicate deviations from best practice or checks that could not be run."
+    recommendation:
+      de: ["NCC-Warnungen im Detail prüfen und bewerten.", "Ursachen für ERR-Ergebnisse (nicht ausführbare Checks) klären."]
+      en: ["Review and assess the NCC warnings in detail.", "Clarify the causes of ERR results (checks that could not be run)."]
+    sources: ["v1 ncc/<run>", "v1 ncc/run_summary"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var n = c.ncc;
+          if (!n || n.warn === null || n.warn === undefined || n.err === null || n.err === undefined) return { status: 'unknown', reason: tr('keine NCC-Daten', 'no NCC data') };
+          var l = n.warnings || [];
+          var names = l.length ? ' (' + join(l.map(function(x){ return x.name || x.checkId; }), 3) + ')' : '';
+          var aff = l.map(function(x){ return x.checkId + (x.name ? ' – ' + x.name : '') + (x.severity ? ' [' + x.severity + ']' : '') + (x.message ? ': ' + x.message : '') + (x.kb ? ' [KB ' + x.kb + ']' : ''); });
+          return { status: (n.warn > 0 || n.err > 0) ? 'warn' : 'ok', value: n.warn + ' WARN, ' + n.err + ' ERR' + names, affected: aff };
+        })()
+
+  - id: ncc.last-run
+    scope: cluster
+    severity: medium
+    title: { de: "Letzter vollständiger NCC-Lauf", en: "Last full NCC run" }
+    expected: { de: "Vollständiger NCC-Lauf nicht älter als 30 Tage", en: "Full NCC run not older than 30 days" }
+    description:
+      de: "Ein vollständiger NCC-Lauf („Run all checks“) prüft den Cluster gegen alle aktuellen Best Practices. Liegt der letzte Lauf lange zurück, bleiben neue Probleme oder Abweichungen unentdeckt. Der Health Check kann vor der Datensammlung optional einen frischen NCC-Lauf starten."
+      en: "A full NCC run (\"run all checks\") checks the cluster against all current best practices. If the last run is long ago, new problems or deviations remain undetected. The health check can optionally start a fresh NCC run before collecting data."
+    recommendation:
+      de: ["NCC regelmäßig vollständig ausführen (z. B. NCC-Zeitplan in Prism aktivieren).", "Ergebnisse auswerten und FAIL/WARN beheben."]
+      en: ["Run NCC fully on a regular basis (e.g. enable the NCC schedule in Prism).", "Review the results and fix FAIL/WARN items."]
+    sources: ["v1 ncc/<run>", "v2.0 tasks/list HealthCheck"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var n = c.ncc;
+          if (!n || (n.lastRun === undefined && n.pass === undefined)) return { status: 'unknown', reason: tr('keine NCC-Daten', 'no NCC data') };
+          if (!n.lastRun) {
+            if (n.pass !== undefined && n.pass !== null) return { status: 'unknown', reason: tr('NCC-Ergebnisse liegen vor, der Zeitpunkt des letzten Laufs ist nicht ermittelbar', 'NCC results are available, but the time of the last run cannot be determined') };
+            return { status: 'warn', value: tr('kein vollständiger NCC-Lauf in der Task-Historie gefunden', 'no complete NCC run found in the task history') };
+          }
+          var d = daysSince(n.lastRun);
+          if (d === null) return { status: 'unknown', reason: tr('Zeitpunkt des NCC-Laufs nicht lesbar', 'time of the NCC run not readable') };
+          var v = ageAgo(n.lastRun) + (n.triggered ? tr(' (vom Health Check gestartet)', ' (started by the health check)') : '');
+          return { status: d > p.x_max_days ? 'warn' : 'ok', value: v };
+        })()
+    params: { x_max_days: 30 }

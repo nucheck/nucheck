@@ -1,0 +1,551 @@
+# Security (Cluster). Format siehe network.yaml.
+# STIG/CVE werden im Report nur gezählt; Details über die Affected-Liste bzw. Export-Option.
+
+category: security
+checks:
+  - id: sec.lockdown
+    scope: cluster
+    severity: medium
+    legacy: ["Cluster Lockdown"]
+    title: { de: "Cluster Lockdown", en: "Cluster lockdown" }
+    expected: { de: "Cluster Lockdown aktiviert", en: "Cluster lockdown enabled" }
+    description:
+      de: "Cluster Lockdown ist nicht aktiviert. Dadurch können sicherheitsrelevante Konfigurationsänderungen direkt über die CVMs oder per SSH durchgeführt werden, wodurch das Risiko unbeabsichtigter oder nicht autorisierter Änderungen an der Cluster-Konfiguration steigt."
+      en: "Cluster lockdown is not enabled. Security-relevant configuration changes can be made directly on the CVMs or via SSH, increasing the risk of unintended or unauthorised changes."
+    recommendation:
+      de: ["Cluster Lockdown aktivieren, sofern keine betrieblichen Anforderungen dagegen sprechen.", "Administrativen Zugriff auf CVMs auf notwendige Ausnahmen beschränken.", "Änderungen ausschließlich über Prism durchführen.", "Lockdown-Status regelmäßig überprüfen."]
+      en: ["Enable cluster lockdown unless operational requirements prevent it.", "Restrict administrative CVM access to necessary exceptions.", "Make changes exclusively through Prism.", "Review the lockdown status regularly."]
+    sources: ["v4:clustermgmt security-summaries", "v1 cluster lockdown", "v4:clustermgmt config.authorizedPublicKeyList (all keys)", "v2.0 cluster/public_keys (keys a user added)"]
+    eval:
+      type: value
+      value: "c.security.lockdown"
+      display: "c.security.lockdown ? tr('aktiv', 'active') : tr('inaktiv (Passwort-Login: ', 'inactive (password login: ') + yn(c.security.passwordRemoteLogin) + tr(', SSH-Keys: ', ', SSH keys: ') + sshKeysText(c.security) + ')'"
+    params: { expect: true, else: warn }
+
+  - id: sec.default-password
+    scope: cluster
+    severity: critical
+    title: { de: "Default-Passwörter der Systemkonten", en: "Default passwords of the system accounts" }
+    expected: { de: "Kein Systemkonto mit Default-Passwort", en: "No system account with a default password" }
+    description:
+      de: "Bei mindestens einem Systemkonto ist noch das Default-Passwort gesetzt. Es ist öffentlich bekannt und erlaubt unautorisierten Vollzugriff auf Cluster, CVMs und Hypervisor. Geprüft werden die Konten der CVM (AOS: admin, nutanix) nach dem Status in Prism und die drei Konten des AHV-Hosts (nutanix, admin, root) nach NCC default_password_check: Prism kennt nur Änderungen, die über Prism gemacht wurden; ein per passwd am Host geändertes Passwort bleibt dort „Default“. Ohne NCC-Lauf ist ein Prism-Wert für AHV nur eine Warnung."
+      en: "At least one system account still has the default password. It is publicly known and allows unauthorised full access to the cluster, CVMs and hypervisor. The accounts of the CVM (AOS: admin, nutanix) are checked by their status in Prism and the three accounts of the AHV host (nutanix, admin, root) by NCC default_password_check: Prism only knows changes made through Prism; a password changed with passwd on the host stays \"default\" there. Without an NCC run a Prism value for AHV is only a warning."
+    recommendation:
+      de: ["Default-Passwörter sofort ändern (CVM-Konten in Prism, AHV-Konten per passwd auf jedem Host).", "Starke, individuelle Passwörter verwenden.", "Passwörter sicher verwahren (Passwortmanager).", "NCC-Check default_password_check regelmäßig auswerten."]
+      en: ["Change default passwords immediately (CVM accounts in Prism, AHV accounts with passwd on each host).", "Use strong, individual passwords.", "Store passwords securely (password manager).", "Evaluate the NCC check default_password_check regularly."]
+    sources: ["v4:clustermgmt system-user-passwords (status, hostIp)", "v1 users/session_info changeSystemDefaultPassword", "NCC default_password_check (AHV nutanix, admin, root)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var pw = c.security.systemPasswords, flag = c.security.defaultPasswordChanged;
+          if ((pw === null || pw === undefined) && (flag === null || flag === undefined)) return { status: 'unknown', reason: tr('keine Passwortdaten', 'no password data') };
+          var l = pw || [];
+          var ncc = c.ncc || {};
+          // a run counts only if it contained the check (partial runs do not); facts of older collectors lack the field: a full run counts
+          var nccRan = !!ncc.lastRun && (ncc.defaultPasswordCheck ? true : (ncc.defaultPasswordCheck === undefined && ncc.checks >= p.x_full_run_checks));
+          var aos = [], ahvUnconf = [], ahvPrism = [];
+          l.forEach(function(u){
+            if (String(u.status).toUpperCase() !== 'DEFAULT') return;
+            var lbl = u.user + ' (' + u.systemType + (u.hostIp ? ' ' + u.hostIp : '') + ')';
+            if (u.systemType === 'AHV') ahvPrism.push(lbl); else aos.push(lbl);
+          });
+          var adminLbl = tr('admin (AOS)', 'admin (AOS)');
+          if (flag === false && aos.indexOf(adminLbl) < 0) aos.push(adminLbl);
+          // NCC: "... default password(s) on the AHV host(s) with IP: 10.0.0.1 for user(s): root, admin to harden ..." (one part per finding, joined by " | ")
+          var ncc_def = [], nccHit = false;
+          [].concat(ncc.failed || [], ncc.warnings || [], ncc.infos || []).forEach(function(m){
+            if (m.checkId !== 'default_password_check') return;
+            nccHit = true;
+            String(m.message || '').split(' | ').forEach(function(seg){
+              var ips = seg.match(/\d{1,3}(?:\.\d{1,3}){3}/g) || [];
+              var um = seg.match(/user\(s\):\s*(.+?)(?:\s+to\s+|\s*$)/i);
+              var users = um ? um[1].split(/\s*(?:,|\band\b)\s*/).filter(function(x){ return x; }) : [];
+              var type = /CVM/i.test(seg) && !/AHV/i.test(seg) ? 'AOS' : 'AHV';
+              if (!users.length) users = [tr('Konto', 'account')];
+              if (!ips.length) ips = [''];
+              users.forEach(function(usr){ ips.forEach(function(ip){
+                var lbl = usr + ' (' + type + (type === 'AHV' && ip ? ' ' + ip : '') + ')';
+                if (type === 'AOS' && aos.indexOf(lbl) >= 0) return;
+                ncc_def.push(lbl);
+              }); });
+            });
+          });
+          var def = aos.concat(ncc_def);
+          var notconf = [];
+          if (!nccRan) ahvUnconf = ahvPrism; else if (!nccHit) notconf = ahvPrism;
+          function sum(a){ var n = {}, o = []; a.forEach(function(k){ if (!(k in n)) { n[k] = 0; o.push(k); } n[k]++; }); return o.map(function(k){ return k + (n[k] > 1 ? ' ×' + n[k] : ''); }).join(', '); }
+          var unconfTxt = ahvUnconf.length ? tr('; laut Prism Default, nicht durch NCC bestätigt: ', '; default according to Prism, not confirmed by NCC: ') + sum(ahvUnconf) : '';
+          if (def.length) return { status: 'crit', value: tr('Default-Passwort: ', 'Default password: ') + sum(def) + unconfTxt };
+          if (ahvUnconf.length) return { status: 'warn', value: tr('laut Prism Default-Passwort, nicht durch NCC bestätigt (kein NCC-Lauf): ', 'default password according to Prism, not confirmed by NCC (no NCC run): ') + sum(ahvUnconf) };
+          return { status: 'ok', value: tr('kein Default-Passwort', 'no default password')
+            + (notconf.length ? tr(' (Prism meldet für ', ' (Prism reports default for ') + sum(notconf) + tr(' Default, NCC findet keines)', ', NCC finds none)') : '')
+            + (!nccRan && !ahvPrism.length ? tr(' (AHV-Konten nutanix, admin, root ohne NCC-Lauf nicht prüfbar)', ' (AHV accounts nutanix, admin, root cannot be checked without an NCC run)') : '') };
+        })()
+    params: { x_full_run_checks: 100 }
+
+  - id: sec.system-passwords
+    scope: cluster
+    severity: critical
+    title: { de: "Ablauf der Systemuser-Passwörter", en: "Expiry of the system user passwords" }
+    expected: { de: "Kein Passwort abgelaufen oder in weniger als 14 Tagen ablaufend", en: "No password expired or expiring within 14 days" }
+    description:
+      de: "Das Passwort eines Systembenutzers mit Ablaufdatum ist abgelaufen oder läuft in Kürze ab. Das betrifft vor allem den AOS-Benutzer admin, der zugleich das GUI-Konto ist und regelmäßig abläuft. Abgelaufene Passwörter können Anmeldungen, Automatisierungen und Cluster-Wartungsarbeiten blockieren. Die Passwörter der AHV-Konten laufen nicht ab; ihr Default-Zustand wird im Check „Default-Passwörter der Systemkonten“ geprüft."
+      en: "The password of a system user with an expiry date has expired or will expire soon. This mainly affects the AOS user admin, which is also the GUI account and expires regularly. Expired passwords can block logins, automation and cluster maintenance. The passwords of the AHV accounts do not expire; their default state is checked by the check \"Default passwords of the system accounts\"."
+    recommendation:
+      de: ["Passwörter der betroffenen Systemuser rechtzeitig ändern.", "Ablaufdaten überwachen.", "Passwortrichtlinie dokumentieren."]
+      en: ["Change the passwords of the affected system users in time.", "Monitor expiry dates.", "Document the password policy."]
+    sources: ["v4:clustermgmt system-user-passwords (expiryTime, status)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.security.systemPasswords;
+          if (l === null || l === undefined) return { status: 'unknown', reason: tr('keine Passwortdaten', 'no password data') };
+          var exp = [], soon = [], seen = [];
+          l.forEach(function(u){
+            var d = daysUntil(u.expiresAt);
+            var lbl = u.user + (u.systemType ? ' (' + u.systemType + ')' : '');
+            if (/EXPIRED/i.test(String(u.status)) || (d !== null && d < 0)) exp.push(lbl);
+            else if (d !== null && d < p.x_warn_days) soon.push(lbl + ' (' + d + tr(' Tage)', ' days)'));
+            else if (d !== null) seen.push(lbl + tr(': läuft ab am ', ': expires on ') + String(u.expiresAt).slice(0, 10) + tr(' (in ', ' (in ') + d + tr(' Tagen)', ' days)'));
+          });
+          if (exp.length) return { status: 'crit', value: tr('abgelaufen: ', 'expired: ') + exp.join(', ') };
+          if (soon.length) return { status: 'warn', value: tr('läuft ab: ', 'expires: ') + soon.join(', ') };
+          return { status: 'ok', value: seen.length ? seen.join('; ') : tr('kein Ablaufdatum gemeldet', 'no expiry date reported') };
+        })()
+    params: { x_warn_days: 14 }
+
+  - id: sec.scma-cvm
+    scope: cluster
+    severity: medium
+    title: { de: "CVM-Härtung (SCMA)", en: "CVM hardening (SCMA)" }
+    expected: { de: "Alle SCMA-Härtungen aktiv", en: "All SCMA hardening options enabled" }
+    description:
+      de: "Mindestens eine Härtungsmaßnahme der Security Configuration Management Automation (SCMA) ist auf den CVMs nicht aktiv (z. B. AIDE, Banner, starke Passwörter, Kernel-/Prozessor-Mitigations, fapolicy, SSH-Security-Level). Die Angriffsfläche ist dadurch größer als nötig."
+      en: "At least one Security Configuration Management Automation (SCMA) hardening option is not enabled on the CVMs (e.g. AIDE, banner, strong passwords, kernel/processor mitigations, fapolicy, SSH security level). The attack surface is larger than necessary."
+    recommendation:
+      de: ["Nicht aktive Härtungen prüfen und, wo betrieblich möglich, aktivieren.", "SCMA-Zeitplan auf stündlich/täglich setzen, damit Abweichungen korrigiert werden.", "Bewusste Abweichungen dokumentieren."]
+      en: ["Review inactive hardening options and enable them where operationally possible.", "Set the SCMA schedule to hourly/daily so deviations are corrected.", "Document deliberate deviations."]
+    sources: ["v1/v2 security_compliance_config"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.security.scma;
+          if (!s) return { status: 'unknown', reason: tr('keine SCMA-Daten', 'no SCMA data') };
+          var chk = [['aide','AIDE'],['banner','Banner'],['highStrengthPassword',tr('High-Strength-Passwort', 'High-strength password')],['kernelMitigations',tr('Kernel-Mitigations', 'Kernel mitigations')],['processorMitigations',tr('Prozessor-Mitigations', 'Processor mitigations')],['fapolicy','fapolicy']];
+          var off = [], unk = 0;
+          chk.forEach(function(k){ var v = s[k[0]]; if (v === null || v === undefined) unk++; else if (!v) off.push(k[1]); });
+          if (unk === chk.length) return { status: 'unknown', reason: tr('keine SCMA-Werte', 'no SCMA values') };
+          if (String(s.sshSecurityLevel).toUpperCase() === 'DEFAULT') off.push(tr('SSH-Security-Level', 'SSH security level'));
+          return { status: off.length ? 'warn' : 'ok', value: off.length ? tr('nicht aktiv: ', 'not active: ') + off.join(', ') : tr('alle aktiv', 'all active') };
+        })()
+
+  - id: sec.scma-hypervisor
+    scope: cluster
+    severity: medium
+    title: { de: "Hypervisor-Härtung (SCMA)", en: "Hypervisor hardening (SCMA)" }
+    expected: { de: "Alle Hypervisor-Härtungen aktiv", en: "All hypervisor hardening options enabled" }
+    description:
+      de: "Mindestens eine Härtungsmaßnahme (AIDE, Banner, starke Passwörter) ist auf den Hypervisor-Hosts nicht aktiv. Die Angriffsfläche der Hosts ist dadurch größer als nötig."
+      en: "At least one hardening option (AIDE, banner, strong passwords) is not enabled on the hypervisor hosts. The attack surface of the hosts is larger than necessary."
+    recommendation:
+      de: ["Nicht aktive Härtungen prüfen und aktivieren.", "SCMA-Zeitplan für den Hypervisor einrichten.", "Bewusste Abweichungen dokumentieren."]
+      en: ["Review and enable inactive hardening options.", "Set up an SCMA schedule for the hypervisor.", "Document deliberate deviations."]
+    sources: ["v4:security security-profiles (AOS 7.6)", "v1/v2 hypervisor_security_compliance_config"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.security.hypervisorScma, prof = c.security.securityProfile;
+          // AOS bis 7.5: einzelne SCMA-Schalter des Hypervisors (v2 cluster)
+          if (s && Object.keys(s).length) {
+            var chk = [['aide','AIDE'],['banner','Banner'],['highStrengthPassword',tr('High-Strength-Passwort', 'High-strength password')]];
+            var off = [], unk = 0;
+            chk.forEach(function(k){ var v = s[k[0]]; if (v === null || v === undefined) unk++; else if (!v) off.push(k[1]); });
+            if (unk === chk.length) return { status: 'unknown', reason: tr('keine SCMA-Werte', 'no SCMA values') };
+            return { status: off.length ? 'warn' : 'ok', value: off.length ? tr('nicht aktiv: ', 'not active: ') + off.join(', ') : tr('alle aktiv', 'all active') };
+          }
+          // AOS 7.6: Härtung von AOS und AHV über Security-Profile (Standard / Elevated / Strict); die einzelnen
+          // Hypervisor-SCMA-Werte liefert die API dort nicht mehr (v1/v2/v4 geprüft, 19.11.2026)
+          if (prof === 'ELEVATED' || prof === 'STRICT') return { status: 'ok', value: tr('Security-Profil ', 'Security profile ') + prof + tr(' (Härtung von AOS und AHV über das Profil)', ' (hardening of AOS and AHV via the profile)') };
+          if (prof === 'STANDARD') return { status: 'warn', value: tr('Security-Profil STANDARD (Nutanix-Standardkonfiguration, keine erhöhte Härtung von AHV)', 'Security profile STANDARD (Nutanix default configuration, no increased hardening of AHV)') };
+          if (prof === 'NOT_SET') return { status: 'warn', value: tr('Kein Security-Profil gesetzt (Cluster von älterer AOS-Version aktualisiert): Härtung von AHV ist über die API nicht lesbar – Profil Elevated/Strict festlegen, dann ist sie prüfbar', 'No security profile set (cluster upgraded from an older AOS version): AHV hardening cannot be read via the API – set the Elevated/Strict profile, then it can be checked') };
+          return { status: 'unknown', reason: tr('Hypervisor-Härtung nicht abrufbar (kein SCMA, kein Security-Profil)', 'hypervisor hardening not available (no SCMA, no security profile)') };
+        })()
+  - id: sec.ip-whitelist
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "IP-Zugriffsbeschränkung", en: "IP access restriction" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob der Zugriff auf Cluster-Dienste über eine IP-Whitelist eingeschränkt ist. Eine leere Liste bedeutet keine Einschränkung."
+      en: "Shows whether access to cluster services is restricted by an IP whitelist. An empty list means no restriction."
+    recommendation:
+      de: ["Administrativen Zugriff auf Management-Netze beschränken."]
+      en: ["Restrict administrative access to management networks."]
+    sources: ["v1 cluster.securityComplianceConfig.ipRestrictionType, whitelistedIps"]
+    eval:
+      type: value
+      value: "(function(){ var w = c.security.ipWhitelist, m = c.security.ipRestriction; if (w === undefined || w === null) return tr('nicht lesbar (Prism liefert die Angabe nicht)', 'not readable (Prism does not deliver the setting)'); var mode = m && m !== 'NORMAL' ? ' (' + tr('Modus ', 'mode ') + m + ')' : ''; return (len(w) === 0 ? tr('keine Einschränkung', 'no restriction') : join(w, 5)) + mode; })()"
+
+  - id: sec.certificate-expiry
+    scope: cluster
+    severity: critical
+    legacy: ["Certificate Status"]
+    title: { de: "Ablauf des Cluster-Zertifikats", en: "Cluster certificate expiry" }
+    expected: { de: "Zertifikat läuft in mindestens 90 Tagen ab", en: "Certificate valid for at least 90 more days" }
+    description:
+      de: "Das Zertifikat des Clusters ist abgelaufen oder läuft in Kürze ab. Dies kann zu Warnmeldungen, Verbindungsproblemen oder Einschränkungen bei Integrationen führen."
+      en: "The cluster certificate has expired or will expire soon. This can lead to warnings, connection problems or restrictions with integrations."
+    recommendation:
+      de: ["Zertifikat zeitnah erneuern.", "Zertifikate einer vertrauenswürdigen CA verwenden.", "Ablaufdaten regelmäßig überwachen.", "Zertifikatsmanagement dokumentieren."]
+      en: ["Renew the certificate promptly.", "Use certificates from a trusted CA.", "Monitor expiry dates regularly.", "Document certificate management."]
+    sources: ["v4:security certificates"]
+    eval:
+      type: value
+      value: "has(c, 'security.certificate.notAfter') ? daysUntil(c.security.certificate.notAfter) : null"
+      display: "daysUntil(c.security.certificate.notAfter) + tr(' Tage (bis ', ' days (until ') + c.security.certificate.notAfter + ')'"
+    params: { warn_below: 90, crit_below: 30 }
+
+  - id: sec.certificate-trust
+    scope: cluster
+    severity: medium
+    title: { de: "Selbstsigniertes Zertifikat", en: "Self-signed certificate" }
+    expected: { de: "Zertifikat einer vertrauenswürdigen CA", en: "Certificate issued by a trusted CA" }
+    description:
+      de: "Es wird das Nutanix-Standardzertifikat oder ein anderes selbstsigniertes Zertifikat verwendet. Clients können die Identität des Clusters nicht prüfen, Browser und Integrationen melden Zertifikatswarnungen. Das Zertifikat soll die PKI des Kunden ausstellen."
+      en: "The Nutanix default certificate or another self-signed certificate is in use. Clients cannot verify the identity of the cluster; browsers and integrations show certificate warnings. The certificate should be issued by the customer's PKI."
+    recommendation:
+      de: ["Zertifikat von der PKI des Kunden (interne oder öffentliche CA) ausstellen lassen und installieren.", "CA-Kette auf Clients und Integrationen verteilen."]
+      en: ["Have the customer's PKI (internal or public CA) issue and install a certificate.", "Distribute the CA chain to clients and integrations."]
+    sources: ["v4:security certificates"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var ce = c.security.certificate;
+          if (!ce) return { status: 'unknown', reason: tr('keine Zertifikatsdaten', 'no certificate data') };
+          var self = ce.selfSigned === true || ce.isNutanixDefault === true;
+          var what = ce.isNutanixDefault ? tr('Nutanix-Standardzertifikat', 'Nutanix default certificate') : (ce.selfSigned ? tr('selbstsigniert', 'self-signed') : tr('Aussteller: ', 'Issuer: ') + ce.issuer);
+          var cn = String(ce.issuer || '').match(/CN=([^,]+)/);
+          return { status: self ? 'warn' : 'ok', value: what + (ce.notAfter ? tr(', gültig bis ', ', valid until ') + String(ce.notAfter).slice(0, 10) : '') + (self && cn ? tr(', Aussteller ', ', issuer ') + cn[1] : '') + (ce.isNutanixDefault ? tr('; Zertifikat der Kunden-PKI empfohlen', '; certificate from the customer PKI recommended') : '') };
+        })()
+
+  - id: sec.certificate-crypto
+    scope: cluster
+    severity: medium
+    title: { de: "Zertifikat: Schlüssel und Signatur", en: "Certificate key and signature" }
+    expected: { de: "Schlüssel mindestens 2048 Bit, keine SHA-1-/MD5-Signatur", en: "Key of at least 2048 bits, no SHA-1/MD5 signature" }
+    description:
+      de: "Das Zertifikat verwendet einen zu kurzen Schlüssel oder einen veralteten Signaturalgorithmus (SHA-1/MD5). Solche Zertifikate gelten als unsicher und werden von Clients zunehmend abgelehnt."
+      en: "The certificate uses a key that is too short or an outdated signature algorithm (SHA-1/MD5). Such certificates are considered insecure and increasingly rejected by clients."
+    recommendation:
+      de: ["Neues Zertifikat mit mindestens RSA 2048 (oder ECDSA) und SHA-256 ausstellen."]
+      en: ["Issue a new certificate with at least RSA 2048 (or ECDSA) and SHA-256."]
+    sources: ["v4:security certificates (keySize, signatureAlgorithm)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var ce = c.security.certificate;
+          if (!ce || ((ce.keySize === null || ce.keySize === undefined) && !ce.signatureAlgorithm)) return { status: 'unknown', reason: tr('keine Zertifikatsdaten', 'no certificate data') };
+          var bad = [];
+          if (/RSA/i.test(String(ce.keyAlgorithm)) && ce.keySize && ce.keySize < 2048) bad.push(tr('Schlüssel ', 'Key ') + ce.keySize + ' Bit');
+          if (/SHA-?1|MD5/i.test(String(ce.signatureAlgorithm))) bad.push('Signatur ' + ce.signatureAlgorithm);
+          return { status: bad.length ? 'crit' : 'ok', value: bad.length ? bad.join(', ') : (ce.keyAlgorithm + ' ' + ce.keySize + ', ' + ce.signatureAlgorithm) };
+        })()
+
+  - id: sec.client-auth
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Client-Zertifikat-Authentifizierung", en: "Client certificate authentication" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob die Anmeldung per Client-Zertifikat aktiviert ist und ob Sperrlisten (CRL) bzw. OCSP geprüft werden."
+      en: "Shows whether client certificate authentication is enabled and whether revocation lists (CRL) or OCSP are checked."
+    recommendation:
+      de: ["In Umgebungen mit hohem Schutzbedarf Zertifikatsauthentifizierung mit CRL/OCSP erwägen."]
+      en: ["Consider certificate authentication with CRL/OCSP in environments with high security requirements."]
+    sources: ["v2 authconfig/client_auth"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var ca = c.security.clientAuth;
+          if (ca === null || ca === undefined) return { status: 'unknown', reason: tr('nicht prüfbar mit Prism Viewer (gewollt): Prism Element liefert diese Angabe nur mit Super Admin, den der Health Check bewusst nicht verlangt (siehe „Einrichtung“ im Collector)', 'not checkable with Prism Viewer (by design): Prism Element returns this only with Super Admin, which the Health Check deliberately does not require (see "Setup" in the collector)') };
+          return { status: 'info', value: ca.enabled ? tr('aktiv (CRL: ', 'active (CRL: ') + (ca.crl ? tr('ja', 'yes') : tr('nein', 'no')) + ', OCSP: ' + (ca.ocsp ? tr('ja', 'yes') : tr('nein', 'no')) + ')' : tr('nicht aktiv', 'not active') };
+        })()
+
+  - id: sec.dare
+    scope: cluster
+    severity: medium
+    legacy: ["Data-at-Rest Encryption"]
+    title: { de: "Data-at-Rest Encryption", en: "Data-at-rest encryption" }
+    expected: { de: "Data-at-Rest Encryption aktiviert", en: "Data-at-rest encryption enabled" }
+    description:
+      de: "Data-at-Rest Encryption ist nicht aktiviert. Die auf den Datenträgern gespeicherten Daten sind dadurch bei physischem Verlust oder unautorisiertem Zugriff auf Speichermedien nicht zusätzlich geschützt. Dies kann insbesondere regulatorische oder Compliance-Anforderungen beeinträchtigen."
+      en: "Data-at-rest encryption is not enabled. Data on the drives is not additionally protected against physical loss or unauthorised access to the media, which may affect regulatory or compliance requirements."
+    recommendation:
+      de: ["Aktivierung von Data-at-Rest Encryption evaluieren.", "Compliance- und Sicherheitsanforderungen berücksichtigen.", "Schlüsselmanagement dokumentieren und absichern.", "Verschlüsselungsstatus regelmäßig überprüfen."]
+      en: ["Evaluate enabling data-at-rest encryption.", "Consider compliance and security requirements.", "Document and secure key management.", "Review the encryption status regularly."]
+    sources: ["v4:clustermgmt (kmsType)", "v1 data_at_rest_encryption"]
+    eval:
+      type: value
+      value: "c.security.dare.enabled"
+      display: "c.security.dare.enabled ? tr('aktiv (', 'active (') + c.security.dare.kmsType + ')' : tr('inaktiv', 'inactive')"
+    params: { expect: true, else: warn }
+
+  - id: sec.data-in-transit
+    scope: cluster
+    severity: low
+    title: { de: "Data-in-Transit Encryption", en: "Data-in-transit encryption" }
+    expected: { de: "Verschlüsselung der Cluster-Kommunikation aktiviert", en: "Cluster traffic encryption enabled" }
+    description:
+      de: "Die Verschlüsselung der Datenübertragung zwischen den Nodes (Data-in-Transit) ist nicht aktiviert. Storage-Verkehr im Backplane-Netz wird im Klartext übertragen."
+      en: "Data-in-transit encryption between nodes is not enabled. Storage traffic on the backplane network is transmitted in clear text."
+    recommendation:
+      de: ["Data-in-Transit Encryption in Umgebungen mit erhöhtem Schutzbedarf aktivieren und Performance-Auswirkungen prüfen."]
+      en: ["Enable data-in-transit encryption in environments with elevated security requirements and assess the performance impact."]
+    sources: ["v4:clustermgmt", "v1 cluster"]
+    eval:
+      type: value
+      value: "c.security.dataInTransitEncryption"
+    params: { expect: true, else: warn }
+
+  - id: sec.remote-support
+    scope: cluster
+    severity: medium
+    title: { de: "Remote-Support-Tunnel", en: "Remote support tunnel" }
+    expected: { de: "Tunnel geschlossen (nur für einen Support-Fall geöffnet)", en: "Tunnel closed (open only for a support case)" }
+    description:
+      de: "Der Remote-Support-Tunnel zu Nutanix ist geöffnet. Ein dauerhaft offener Tunnel ermöglicht externen Zugriff auf das Cluster und sollte nur für die Dauer eines Support-Falls geöffnet sein. Geprüft wird der Zustand des Tunnels, nicht die Einstellung „Remote Support aktiviert“: Sie erlaubt nur, den Tunnel bei Bedarf zu öffnen."
+      en: "The remote support tunnel to Nutanix is open. A permanently open tunnel allows external access to the cluster and should only be open for the duration of a support case. The state of the tunnel is checked, not the setting “remote support enabled”: that only allows the tunnel to be opened when needed."
+    recommendation:
+      de: ["Remote Support nur bei Bedarf und zeitlich befristet öffnen.", "Nach Abschluss des Support-Falls den Tunnel schließen."]
+      en: ["Open remote support only when needed and for a limited time.", "Close the tunnel after the support case is closed."]
+    sources: ["v1 cluster/remote_support (tunnel state)", "v4 clustermgmt config.isRemoteSupportEnabled (setting)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var p = c.pulse || {};
+          var open = p.remoteSupportTunnel, setting = p.remoteSupportEnabled;
+          if (open === undefined || open === null) {
+            // Tunnelstatus nicht lesbar: ersatzweise die Einstellung (kann den Tunnel nur erlauben, nicht belegen)
+            if (setting === undefined || setting === null) return { status: 'unknown', reason: tr('keine Remote-Support-Daten', 'no remote support data') };
+            return { status: setting ? 'warn' : 'ok', value: (setting ? tr('aktiviert', 'enabled') : tr('deaktiviert', 'disabled')) + tr(' (Zustand des Tunnels nicht lesbar)', ' (state of the tunnel not readable)') };
+          }
+          var note = setting === true ? tr(' – Remote Support in den Einstellungen aktiviert', ' – remote support enabled in the settings') : '';
+          return { status: open ? 'warn' : 'ok', value: (open ? tr('Tunnel geöffnet', 'tunnel open') : tr('Tunnel geschlossen', 'tunnel closed')) + note };
+        })()
+  - id: sec.directory-ldaps
+    scope: cluster
+    severity: high
+    legacy: ["LDAP / AD Integration"]
+    title: { de: "LDAP-/AD-Anbindung", en: "LDAP/AD integration" }
+    expected: { de: "Keine Verzeichnis-Anbindung am Prism Element (sonst ausschließlich LDAPS)", en: "No directory integration on Prism Element (otherwise LDAPS only)" }
+    description:
+      de: "Am Prism-Element-Cluster ist eine LDAP- bzw. Active-Directory-Anbindung konfiguriert. Es wird empfohlen, sie dort gar nicht zu konfigurieren, weil am Prism Element keine detaillierte Berechtigung möglich ist; die Rechte werden zentral über die RBAC von Prism Central vergeben. Wird sie trotzdem genutzt, muss sie ausschließlich über LDAPS erfolgen: unverschlüsseltes LDAP überträgt Zugangsdaten unverschlüsselt über das Netz und ist kritisch."
+      en: "An LDAP or Active Directory integration is configured on the Prism Element cluster. It is recommended not to configure it there at all because granular permissions are not possible on Prism Element; permissions are assigned centrally through the RBAC of Prism Central. If it is used anyway, it must use LDAPS exclusively: unencrypted LDAP transmits credentials unencrypted over the network and is critical."
+    recommendation:
+      de: ["Verzeichnis-Anbindung am Prism Element entfernen und Berechtigungen zentral über Prism Central (RBAC) vergeben.", "Falls sie bleibt: ausschließlich über LDAPS konfigurieren (ldaps://, Port 636).", "Lokale Administratorkonten auf ein Minimum reduzieren.", "Authentifizierung regelmäßig testen."]
+      en: ["Remove the directory integration on Prism Element and assign permissions centrally through Prism Central (RBAC).", "If it stays: configure it exclusively via LDAPS (ldaps://, port 636).", "Reduce local administrator accounts to a minimum.", "Test authentication regularly."]
+    sources: ["v1/v2 authconfig"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var d = c.security && c.security.directories;
+          if (d === null || d === undefined) return { status: 'unknown', reason: tr('nicht prüfbar mit Prism Viewer (gewollt): Prism Element liefert diese Angabe nur mit Super Admin, den der Health Check bewusst nicht verlangt (siehe „Einrichtung“ im Collector)', 'not checkable with Prism Viewer (by design): Prism Element returns this only with Super Admin, which the Health Check deliberately does not require (see "Setup" in the collector)') };
+          if (!d.length) return { status: 'ok', value: tr('keine Anbindung', 'no integration') };
+          var unread = d.filter(function(x){ return x.ldaps !== true && x.ldaps !== false; });
+          if (unread.length) return { status: 'unknown', reason: tr('LDAPS-Angabe nicht lesbar: ', 'LDAPS setting not readable: ') + unread.map(function(x){ return x.name; }).join(', ') };
+          var label = function(x){ return x.name + (x.url ? ' (' + x.url + ')' : ''); };
+          var plain = d.filter(function(x){ return x.ldaps === false; });
+          if (plain.length) return { status: 'crit', value: tr('LDAP unverschlüsselt: ', 'LDAP unencrypted: ') + plain.map(function(x){ return x.name; }).join(', '), affected: plain.map(label) };
+          return { status: 'warn', value: d.length + tr(' Anbindung(en) am Prism Element (soll nicht konfiguriert sein): ', ' integration(s) on Prism Element (should not be configured): ') + d.map(function(x){ return x.name; }).join(', '), affected: d.map(label) };
+        })()
+
+  - id: sec.directory-secondary
+    scope: cluster
+    severity: low
+    title: { de: "Redundante Directory-Server", en: "Redundant directory servers" }
+    expected: { de: "Sekundäre Directory-URL hinterlegt", en: "Secondary directory URL configured" }
+    description:
+      de: "Für mindestens eine Directory-Anbindung ist kein zweiter Server hinterlegt. Fällt der Server aus, ist keine Anmeldung per Verzeichnisdienst möglich."
+      en: "No second server is configured for at least one directory integration. If that server fails, directory logins are not possible."
+    recommendation:
+      de: ["Sekundäre Directory-URL (zweiter Domain Controller) hinterlegen.", "Lokalen Notfall-Admin-Zugang sicherstellen."]
+      en: ["Configure a secondary directory URL (second domain controller).", "Ensure a local break-glass admin account."]
+    sources: ["v1/v2 authconfig (secondaryUrls)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var d = c.security.directories;
+          if (d === null || d === undefined) return { status: 'unknown', reason: tr('nicht prüfbar mit Prism Viewer (gewollt): Prism Element liefert diese Angabe nur mit Super Admin, den der Health Check bewusst nicht verlangt (siehe „Einrichtung“ im Collector)', 'not checkable with Prism Viewer (by design): Prism Element returns this only with Super Admin, which the Health Check deliberately does not require (see "Setup" in the collector)') };
+          if (!d.length) return { status: 'na', value: tr('keine Directory-Anbindung', 'no directory connection') };
+          if (d.some(function(x){ return x.secondaryUrls === null || x.secondaryUrls === undefined; })) return { status: 'unknown', reason: tr('secondaryUrls nicht lesbar', 'secondaryUrls not readable') };
+          var one = d.filter(function(x){ return x.secondaryUrls.length === 0; }).map(function(x){ return x.name; });
+          return { status: one.length ? 'warn' : 'ok', value: one.length ? tr('ohne Sekundär-URL: ', 'without secondary URL: ') + one.join(', ') : tr('alle redundant', 'all redundant') };
+        })()
+
+  - id: sec.local-users
+    scope: cluster
+    severity: medium
+    legacy: ["User Management"]
+    title: { de: "Inaktive lokale Benutzer", en: "Inactive local users" }
+    expected: { de: "Keine aktiven lokalen Benutzer ohne Login seit mehr als 90 Tagen", en: "No enabled local users without login for more than 90 days" }
+    description:
+      de: "Es wurden lokale Benutzerkonten identifiziert, die lange nicht mehr genutzt wurden, aber weiterhin aktiv sind. Nicht mehr benötigte Konten erhöhen das Risiko unautorisierter Zugriffe auf die Management-Plattform."
+      en: "Local user accounts were identified that have not been used for a long time but are still enabled. Unneeded accounts increase the risk of unauthorised access to the management platform."
+    recommendation:
+      de: ["Nicht benötigte Benutzerkonten entfernen oder deaktivieren.", "Berechtigungen nach dem Least-Privilege-Prinzip vergeben.", "Benutzer und Rollen regelmäßig überprüfen.", "Administrative Zugriffe dokumentieren."]
+      en: ["Remove or disable unneeded user accounts.", "Assign permissions according to least privilege.", "Review users and roles regularly.", "Document administrative access."]
+    sources: ["v4:iam / v1 users (lastLoginTime)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var u = c.security.localUsers;
+          if (u === null || u === undefined) return { status: 'unknown', reason: tr('nicht prüfbar mit Prism Viewer (gewollt): Prism Element liefert diese Angabe nur mit Super Admin, den der Health Check bewusst nicht verlangt (siehe „Einrichtung“ im Collector)', 'not checkable with Prism Viewer (by design): Prism Element returns this only with Super Admin, which the Health Check deliberately does not require (see "Setup" in the collector)') };
+          var en = u.filter(function(x){ return x.enabled !== false; });
+          if (en.some(function(x){ return x.lastLogin; })) {
+            var old = en.filter(function(x){ return x.lastLogin && daysSince(x.lastLogin) > p.x_days; }).map(function(x){ return x.username + ' (' + daysSince(x.lastLogin) + tr(' Tage)', ' days)'); });
+            return { status: old.length ? 'warn' : 'ok', value: old.length ? join(old, 5) : len(u) + tr(' Benutzer, alle aktuell', ' users, all current') };
+          }
+          // Die API liefert keine Login-Zeitpunkte lokaler Benutzer → Übersicht zur manuellen Bewertung
+          var admins = en.filter(function(x){ return (x.roles || []).some(function(r){ return /ADMIN/.test(r); }); }).map(function(x){ return x.username; });
+          return { status: 'info', value: en.length + tr(' aktive lokale Benutzer, davon ', ' active local users, of which ') + admins.length + tr(' mit Admin-Rolle: ', ' with admin role: ') + join(admins, 6) + tr(' (Login-Zeitpunkte über die API nicht verfügbar)', ' (login times not available via the API)') };
+        })()
+    params: { x_days: 90 }
+
+  - id: sec.stig
+    scope: cluster
+    severity: high
+    title: { de: "Offene STIG-Regeln (High/Medium)", en: "Open STIG rules (high/medium)" }
+    expected: { de: "Keine offenen STIG-Regeln mit Severity High oder Medium", en: "No open STIG rules with high or medium severity" }
+    description:
+      de: "Bei der STIG-Prüfung wurden nicht erfüllte Regeln mit hoher oder mittlerer Schwere festgestellt. Die Details können über die Export-Option für STIG-Details abgerufen werden."
+      en: "The STIG scan found unmet rules of high or medium severity. Details are available through the STIG details export option."
+    recommendation:
+      de: ["Offene High-Regeln priorisiert bewerten und beheben.", "Nicht umsetzbare Regeln begründet als Ausnahme dokumentieren.", "SCMA-Härtung zur automatischen Korrektur aktivieren."]
+      en: ["Assess and fix open high-severity rules first.", "Document rules that cannot be implemented as justified exceptions.", "Enable SCMA hardening for automatic remediation."]
+    sources: ["v4:security stigs"]
+    eval:
+      type: entities
+      source: "c.security.stig.items"
+      match: "String(x.status).toUpperCase() === 'APPLICABLE' && /HIGH|MEDIUM/i.test(String(x.severity))"
+      crit_match: "/HIGH/i.test(String(x.severity))"
+      label: "String(x.severity).toUpperCase() + ' · ' + x.ruleId + ' ' + x.title"
+      display: "(function(){ var h = 0, m = 0, r = 0; c.security.stig.items.forEach(function(x){ var s = String(x.status).toUpperCase(); if (s === 'APPLICABLE') { if (/HIGH/i.test(x.severity)) h++; else if (/MEDIUM/i.test(x.severity)) m++; } else if (s === 'NEEDS_REVIEW') r++; }); return 'HIGH ' + h + ', MEDIUM ' + m + tr(' offen; ', ' open; ') + r + tr(' zur Prüfung', ' to review'); })()"
+    params: { on_match: warn }
+
+  - id: sec.cves
+    scope: cluster
+    severity: high
+    title: { de: "Bekannte Schwachstellen (CVE) mit Fix", en: "Known vulnerabilities (CVE) with fix" }
+    expected: { de: "Keine installierten Komponenten mit behebbaren CVEs", en: "No installed components with fixable CVEs" }
+    description:
+      de: "Für installierte Software-Komponenten sind bekannte Schwachstellen (CVE) gemeldet, für die bereits eine korrigierte Version verfügbar ist. Gewertet werden Meldungen mit einem Fix für AOS oder AHV; ein Fix, der nur in Prism Central liegt (Präfix pc.), wird getrennt genannt. Meldungen, die sich auf eine ältere installierte AOS-Version beziehen (Upgrade nach dem Scan), werden nicht gewertet. Die Details können über die Export-Option für CVE-Details abgerufen werden."
+      en: "Known vulnerabilities (CVE) are reported for installed software components for which a fixed version is already available. Reports with a fix for AOS or AHV are rated; a fix that exists only in Prism Central (prefix pc.) is named separately. Reports that refer to an older installed AOS version (upgrade after the scan) are not rated. Details are available through the CVE details export option."
+    recommendation:
+      de: ["Betroffene Komponenten per LCM auf die Fix-Version aktualisieren.", "Kritische CVEs priorisieren.", "Update-Zyklus für AOS, AHV und Firmware etablieren."]
+      en: ["Update the affected components to the fix version via LCM.", "Prioritise critical CVEs.", "Establish an update cycle for AOS, AHV and firmware."]
+    sources: ["v4:security cves"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var items = c.security.cves.items;
+          var stale = items.filter(function(x){ return cveStale(x, c); });
+          var cur = items.filter(function(x){ return !cveStale(x, c); });
+          var staleVer = stale.length ? stale[0].installedVersion : '';
+          // all reports belong to an older installed version: nothing is known about the current one
+          if (items.length && !cur.length) return { status: 'unknown', reason: tr('Scan-Stand veraltet: AOS ', 'scan is outdated: AOS ') + staleVer + tr(' gemeldet, installiert ', ' reported, installed ') + c.aosVersion + ' (' + stale.length + tr(' Meldung(en) nicht gewertet, bis Prism den Scan erneuert)', ' report(s) not rated until Prism renews the scan)') };
+          var fixable = cur.filter(function(x){ var f = cveFixes(x); return f.aos.length || f.ahv.length; });
+          var pcOnly = cur.filter(function(x){ var f = cveFixes(x); return !f.aos.length && !f.ahv.length && f.pc.length; });
+          var crit = fixable.filter(function(x){ return /CRITICAL/i.test(String(x.severity)); }).length;
+          var g = {}, order = [];
+          fixable.forEach(function(x){
+            var f = cveFixes(x), comp = f.aos.length ? 'AOS' : 'AHV', fx = f.aos.length ? f.aos : f.ahv;
+            var key = comp + (comp === 'AOS' ? ' ' + x.installedVersion : '');
+            if (!g[key]) { g[key] = { n: 0, fix: [] }; order.push(key); }
+            g[key].n++;
+            if (g[key].fix.indexOf(fx[0]) < 0) g[key].fix.push(fx[0]);
+          });
+          order.sort(function(a, b){ return g[b].n - g[a].n; });
+          var top = order.slice(0, 4).map(function(key){ return key + ' ×' + g[key].n + tr(' → Fix ', ' → fix ') + g[key].fix.slice(0, 2).join('/'); }).join('; ') + (order.length > 4 ? ' …' : '');
+          var value = fixable.length + tr(' Meldung(en) mit verfügbarem Fix', ' report(s) with an available fix') + (crit ? tr(', davon ', ', of which ') + crit + tr(' kritisch', ' critical') : '') + (order.length ? ' (' + top + ')' : '')
+            + (pcOnly.length ? tr('; nur per Prism-Central-Update behebbar: ', '; fixable only by a Prism Central update: ') + pcOnly.length : '')
+            + (stale.length ? tr('; nicht gewertet (Scan-Stand veraltet, AOS ', '; not rated (outdated scan, AOS ') + staleVer + tr(' gemeldet): ', ' reported): ') + stale.length : '');
+          var affected = fixable.map(function(x){ var f = cveFixes(x); return join(x.cveIds, 3) + ' – ' + x.software + ' ' + x.installedVersion + ' (' + x.severity + tr(', Fix ', ', fix ') + join(f.aos.concat(f.ahv), 2) + ')'; });
+          return { status: !fixable.length ? 'ok' : (crit ? 'crit' : 'warn'), value: value, affected: affected };
+        })()
+
+  - id: sec.secure-boot
+    scope: cluster
+    severity: low
+    title: { de: "Secure Boot der Hosts", en: "Host secure boot" }
+    expected: { de: "Secure Boot auf allen Hosts aktiv", en: "Secure boot enabled on all hosts" }
+    description:
+      de: "Auf einem oder mehreren Hosts ist Secure Boot nicht aktiviert. Manipulationen am Boot-Prozess werden dadurch nicht erkannt."
+      en: "Secure boot is not enabled on one or more hosts. Tampering with the boot process is not detected."
+    recommendation:
+      de: ["Secure Boot im BIOS/UEFI der Hosts aktivieren, sofern vom Hersteller unterstützt."]
+      en: ["Enable secure boot in the host BIOS/UEFI where supported by the vendor."]
+    sources: ["v4:clustermgmt hosts (secureBoot)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.security.secureBootHosts, n = c.security.hostCount;
+          if (s === null || s === undefined || n === null || n === undefined) return { status: 'unknown', reason: tr('keine Secure-Boot-Daten', 'no Secure Boot data') };
+          return { status: s < n ? 'warn' : 'ok', value: s + tr(' von ', ' of ') + n + ' Hosts' };
+        })()
+
+  - id: sec.consent-banner
+    scope: cluster
+    severity: low
+    title: { de: "Anmeldebanner", en: "Login banner" }
+    expected: { de: "Consent-Banner konfiguriert", en: "Consent banner configured" }
+    description:
+      de: "Es ist kein Anmeldebanner (Consent Banner) hinterlegt. Ein Hinweis auf zulässige Nutzung ist in vielen Compliance-Vorgaben gefordert."
+      en: "No login (consent) banner is configured. A notice on acceptable use is required by many compliance frameworks."
+    recommendation:
+      de: ["Consent-Banner mit Nutzungshinweis konfigurieren."]
+      en: ["Configure a consent banner with an acceptable-use notice."]
+    sources: ["v1 cluster (consent banner)"]
+    eval:
+      type: value
+      value: "c.security.consentBanner"
+    params: { expect: true, else: warn }
+
+  - id: sec.security-profile
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Security-Profil", en: "Security profile" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt das aktive Security-Profil bzw. die Härtungsstufe des Clusters."
+      en: "Shows the active security profile or hardening level of the cluster."
+    recommendation:
+      de: ["Security-Profil an den Schutzbedarf der Umgebung anpassen."]
+      en: ["Align the security profile with the protection requirements of the environment."]
+    sources: ["v4:security security-profiles"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.security, prof = s.securityProfile;
+          if (!prof) return { status: 'unknown', reason: tr('keine Security-Profil-Daten', 'no security profile data') };
+          var lbl = { NOT_SUPPORTED: tr('nicht unterstützt (AOS vor Security-Profilen)', 'not supported (AOS before security profiles)'), NOT_SET: tr('nicht gesetzt (bestehende Einstellungen bleiben erhalten)', 'not set (existing settings are kept)'), STANDARD: tr('Standard (Nutanix-Standardkonfiguration)', 'Standard (Nutanix default configuration)'), ELEVATED: 'Elevated', STRICT: tr('Strict (DoD-SRG-Empfehlungen)', 'Strict (DoD SRG recommendations)') };
+          var ac = s.advancedConfig;
+          var extra = ac ? tr('; Core-Dump User ', '; core dump user ') + ac.userCoreDump + ' / Kernel ' + ac.kernelCoreDump : '';
+          return { status: 'info', value: (lbl[prof] || prof) + extra };
+        })()

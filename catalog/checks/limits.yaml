@@ -1,0 +1,160 @@
+# Konfigurations-Maximums (Cluster-Scope) – Ist-Werte gegen die Grenzwerte aus dem Nutanix-Portal (env.configmax).
+# Die Grenzwerte hängen von der Version ab und werden zur AOS-Version des Clusters gewählt (Referenzdaten, Einstellungen).
+# Bewertung in Prozent des Grenzwerts (Parameter x_info_from, x_warn_from, x_crit_from): ok < 70 %, Info ab 70 %, Warnung ab 80 %, kritisch ab 100 %.
+# Hilfsfunktionen: helpers.js (cmCluster, cmWhy, limitStatus). Eval-Typen siehe network.yaml.
+
+category: limits
+checks:
+  - id: lim.ahv.hosts
+    scope: cluster
+    severity: high
+    title: { de: "Hosts je Cluster", en: "Hosts per cluster" }
+    expected: { de: "Weniger als 80 % der maximalen Hostanzahl (AHV)", en: "Less than 80 % of the maximum number of hosts (AHV)" }
+    description:
+      de: "Die Anzahl der Hosts nähert sich dem von Nutanix unterstützten Maximum für ein AHV-Cluster oder hat es erreicht. Darüber hinaus ist das Cluster nicht mehr unterstützt."
+      en: "The number of hosts is close to or at the maximum Nutanix supports for an AHV cluster. Beyond that the cluster is not supported."
+    recommendation:
+      de: ["Ein weiteres Cluster aufbauen, statt das bestehende über das Maximum hinaus zu erweitern.", "Wachstum frühzeitig planen."]
+      en: ["Build another cluster instead of growing this one beyond the maximum.", "Plan growth early."]
+    sources: ["Nutanix portal: Configuration Maximums (AHV)"]
+    eval:
+      when: "c.hypervisor === 'AHV'"
+      when_reason: { de: "Grenzwerte gelten für AHV", en: "limits apply to AHV" }
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('ahv', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('ahv', m, 'AOS ' + c.aosVersion) };
+          return limitStatus((c.hosts || []).length, m.limits['Hosts per cluster'], p, m, 'Hosts per cluster');
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: lim.ahv.vms-per-cluster
+    scope: cluster
+    severity: high
+    title: { de: "Eingeschaltete VMs je Cluster", en: "Powered-on VMs per cluster" }
+    expected: { de: "Weniger als 80 % der maximalen Anzahl eingeschalteter VMs (AHV)", en: "Less than 80 % of the maximum number of powered-on VMs (AHV)" }
+    description:
+      de: "Die Anzahl eingeschalteter VMs nähert sich dem unterstützten Maximum je AHV-Cluster oder hat es erreicht. Verwaltungsdienste und Failover-Zeiten können sich verschlechtern. Es zählen alle eingeschalteten VMs, auch die Prism-Central-VM, Dateiserver-VMs und Agent-VMs."
+      en: "The number of powered-on VMs is close to or at the supported maximum per AHV cluster. Management services and failover times can degrade. All powered-on VMs count, including the Prism Central VM, file server VMs and agent VMs."
+    recommendation:
+      de: ["Last auf ein weiteres Cluster verteilen.", "Nicht benötigte VMs ausschalten oder löschen."]
+      en: ["Distribute load to another cluster.", "Power off or delete VMs that are not needed."]
+    sources: ["Nutanix portal: Configuration Maximums (AHV)", "v4 vmm"]
+    eval:
+      when: "c.hypervisor === 'AHV'"
+      when_reason: { de: "Grenzwerte gelten für AHV", en: "limits apply to AHV" }
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('ahv', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('ahv', m, 'AOS ' + c.aosVersion) };
+          if (!c.vms) return { status: 'unknown', reason: tr('keine VM-Daten', 'no VM data') };
+          var on = c.vms.filter(function(v){ return v.powerState === 'ON'; });
+          var r = limitStatus(on.length, m.limits['Powered on VMs per cluster'], p, m, 'Powered on VMs per cluster');
+          var extra = on.length - on.filter(isGuestVm).length;
+          if (r.value && extra > 0) r.value += tr(' (inkl. Nicht-Gast-VMs: ', ' (incl. non-guest VMs: ') + extra + tr(', z. B. Prism-Central-VM)', ', e.g. the Prism Central VM)');
+          return r;
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: lim.ahv.ngt-vms
+    scope: cluster
+    severity: medium
+    title: { de: "VMs mit Nutanix Guest Tools je Cluster", en: "VMs with Nutanix Guest Tools per cluster" }
+    expected: { de: "Weniger als 80 % der maximalen Anzahl NGT-VMs (AHV)", en: "Less than 80 % of the maximum number of NGT VMs (AHV)" }
+    description:
+      de: "Die Anzahl der VMs mit aktivierten Nutanix Guest Tools nähert sich dem unterstützten Maximum je Cluster oder hat es erreicht."
+      en: "The number of VMs with Nutanix Guest Tools enabled is close to or at the supported maximum per cluster."
+    recommendation:
+      de: ["NGT nur dort verwenden, wo die Funktionen gebraucht werden.", "Bei Bedarf VMs auf ein weiteres Cluster verteilen."]
+      en: ["Use NGT only where its functions are needed.", "Distribute VMs to another cluster if necessary."]
+    sources: ["Nutanix portal: Configuration Maximums (AHV)", "v4 vmm"]
+    eval:
+      when: "c.hypervisor === 'AHV'"
+      when_reason: { de: "Grenzwerte gelten für AHV", en: "limits apply to AHV" }
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('ahv', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('ahv', m, 'AOS ' + c.aosVersion) };
+          if (!c.vms) return { status: 'unknown', reason: tr('keine VM-Daten', 'no VM data') };
+          // "NGT-Enabled": in Prism aktiviert; fehlt die Angabe (älterer Stand), zählt die Installation
+          return limitStatus(c.vms.filter(function(v){ return v.ngt && (v.ngt.enabled !== undefined && v.ngt.enabled !== null ? v.ngt.enabled : v.ngt.installed); }).length, m.limits['NGT-Enabled VMs per cluster'], p, m, 'NGT-Enabled VMs per cluster');
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: lim.ahv.vms-per-host
+    scope: cluster
+    severity: medium
+    title: { de: "Eingeschaltete VMs je Host", en: "Powered-on VMs per host" }
+    expected: { de: "Kein Host über 80 % der maximalen VM-Anzahl (AHV)", en: "No host above 80 % of the maximum number of VMs (AHV)" }
+    description:
+      de: "Auf mindestens einem Host laufen so viele VMs, dass das unterstützte Maximum je AHV-Host nahezu erreicht ist. Bei einem Host-Ausfall kommt die Last der übrigen Hosts hinzu."
+      en: "At least one host runs so many VMs that the supported maximum per AHV host is nearly reached. After a host failure the load of the other hosts is added."
+    recommendation:
+      de: ["VMs gleichmäßiger auf die Hosts verteilen.", "Bei Bedarf Hosts ergänzen."]
+      en: ["Distribute VMs more evenly across the hosts.", "Add hosts if necessary."]
+    sources: ["Nutanix portal: Configuration Maximums (AHV)", "v4 clustermgmt hosts"]
+    eval:
+      when: "c.hypervisor === 'AHV'"
+      when_reason: { de: "Grenzwerte gelten für AHV", en: "limits apply to AHV" }
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('ahv', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('ahv', m, 'AOS ' + c.aosVersion) };
+          var hs = (c.hosts || []).filter(function(h){ return typeof h.numVms === 'number'; });
+          if (!hs.length) return { status: 'unknown', reason: tr('keine VM-Anzahl je Host', 'no VM count per host') };
+          var top = hs.reduce(function(a, h){ return h.numVms > a.numVms ? h : a; }, hs[0]);
+          var r = limitStatus(top.numVms, m.limits['Powered on VMs'], p, m, 'Powered on VMs');
+          if (r.value) r.value += ' – ' + top.name;
+          return r;
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: lim.aos.containers
+    scope: cluster
+    severity: medium
+    title: { de: "Storage-Container je Cluster", en: "Storage containers per cluster" }
+    expected: { de: "Weniger als 80 % der maximalen Containeranzahl", en: "Less than 80 % of the maximum number of containers" }
+    description:
+      de: "Die Anzahl der Storage-Container nähert sich dem unterstützten Maximum je Cluster oder hat es erreicht."
+      en: "The number of storage containers is close to or at the supported maximum per cluster."
+    recommendation:
+      de: ["Nicht benötigte Container entfernen.", "Container zusammenlegen, wo Einstellungen und Zweck gleich sind."]
+      en: ["Remove containers that are not needed.", "Merge containers where settings and purpose are the same."]
+    sources: ["Nutanix portal: Configuration Maximums (AOS Storage)", "v4 clustermgmt storage-containers"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('aos', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('aos', m, 'AOS ' + c.aosVersion) };
+          if (!c.containers) return { status: 'unknown', reason: tr('keine Container-Daten', 'no container data') };
+          return limitStatus(c.containers.filter(function(x){ return !x.internal; }).length, m.limits['Containers per cluster'], p, m, 'Containers per cluster');
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: lim.aos.volume-groups
+    scope: cluster
+    severity: medium
+    title: { de: "Volume Groups je Cluster", en: "Volume groups per cluster" }
+    expected: { de: "Weniger als 80 % der maximalen Anzahl Volume Groups", en: "Less than 80 % of the maximum number of volume groups" }
+    description:
+      de: "Die Anzahl der Volume Groups nähert sich dem unterstützten Maximum je Cluster oder hat es erreicht."
+      en: "The number of volume groups is close to or at the supported maximum per cluster."
+    recommendation:
+      de: ["Nicht mehr verwendete Volume Groups entfernen.", "Bei weiterem Wachstum ein zusätzliches Cluster einplanen."]
+      en: ["Remove volume groups that are no longer used.", "Plan an additional cluster if growth continues."]
+    sources: ["Nutanix portal: Configuration Maximums (AOS Storage)", "v4 volumes"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = cmCluster('aos', c);
+          if (!m) return { status: 'unknown', reason: cmWhy('aos', m, 'AOS ' + c.aosVersion) };
+          if (!c.volumeGroups) return { status: 'unknown', reason: tr('keine Volume-Group-Daten', 'no volume group data') };
+          return limitStatus(c.volumeGroups.length, m.limits['Volume groups per cluster'], p, m, 'Volume groups per cluster');
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }

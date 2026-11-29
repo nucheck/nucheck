@@ -1,0 +1,145 @@
+# Prism Central – Software & Lifecycle (PC-Scope).
+
+category: pc-software
+checks:
+  - id: pc.software.version
+    scope: pc
+    severity: medium
+    legacy: ["PC Version"]
+    title: { de: "PC-Version", en: "PC version" }
+    expected: { de: "Unterstützte Version (bis pc.2024: LTS)", en: "Supported version (up to pc.2024: LTS)" }
+    description:
+      de: "Die eingesetzte Prism Central Version entspricht nicht dem aktuellen empfohlenen oder unterstützten Release-Stand. Dadurch können bekannte Fehler oder Sicherheitslücken weiterhin bestehen."
+      en: "The Prism Central version in use does not match the current recommended or supported release. Known bugs or security vulnerabilities may therefore persist."
+    recommendation:
+      de: ["Upgrade auf eine unterstützte Version planen.", "Release Notes vorab prüfen.", "Versionsstand regelmäßig bewerten."]
+      en: ["Plan an upgrade to a supported version.", "Review the release notes beforehand.", "Assess the version level regularly."]
+    sources: ["v4:prism domain-managers config.buildInfo", "lifecycle.yaml"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!pc.version) return { status: 'unknown', reason: tr('PC-Version unbekannt', 'PC version unknown') };
+          var v = String(pc.version).replace(/^pc\./, '');
+          // pc.2022.x – pc.2024.x: altes LTS/STS-Modell; ab pc.7.x kein LTS/STS mehr (Support-Ende siehe pc.software.eol)
+          if (!/^20\d\d\./.test(v) && verCmp(v, '7.0') >= 0) return { status: 'info', value: pc.version + tr(' – Release-Modell ohne LTS/STS, Support-Ende siehe EOL-Check', ' – release model without LTS/STS, see the EOL check for end of support') };
+          if (pc.isLts === undefined || pc.isLts === null) return { status: 'unknown', reason: tr('LTS/STS unbekannt', 'LTS/STS unknown'), value: pc.version };
+          return { status: pc.isLts ? 'ok' : 'warn', value: pc.version + (pc.isLts ? ' (LTS)' : ' (STS)') };
+        })()
+  - id: pc.software.eol
+    scope: pc
+    severity: high
+    title: { de: "PC-Wartungs- und Support-Ende (EOM/EOSL)", en: "PC end of maintenance / support life (EOM/EOSL)" }
+    expected: { de: "Version mit aktiver Wartung (EOM nicht erreicht)", en: "Version with active maintenance (EOM not reached)" }
+    description:
+      de: "Für die eingesetzte Prism Central Version läuft die Wartung (Patches) oder der Herstellersupport bald aus oder ist bereits beendet. Fehlerbehebungen und Sicherheitsupdates stehen dann nicht mehr zur Verfügung. Grundlage ist die EOL-Liste aus dem Nutanix-Support-Portal."
+      en: "Maintenance (patches) or vendor support for the Prism Central version in use ends soon or has already ended. Bug fixes and security updates are then no longer available. Based on the EOL list from the Nutanix support portal."
+    recommendation:
+      de: ["Upgrade auf eine unterstützte Version planen.", "Innerhalb der Release-Linie auf die neueste Patch-Version aktualisieren.", "Supportlaufzeiten überwachen."]
+      en: ["Plan an upgrade to a supported version.", "Update to the latest patch release within the release line.", "Monitor support lifetimes."]
+    references: ["https://portal.nutanix.com/page/documents/eol/list?type=pc"]
+    sources: ["Nutanix portal EOL list: Prism Central", "v4:prism domain-managers config.buildInfo"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!pc.version) return { status: 'unknown', reason: tr('PC-Version unbekannt', 'PC version unknown') };
+          if (!lcLoaded('pc')) return { status: 'unknown', reason: tr('EOL-Liste Prism Central nicht geladen (Einstellungen → Referenzdaten)', 'EOL list for Prism Central not loaded (Settings → Reference data)') };
+          var e = lcRelease('pc', pc.version);
+          if (!e) return { status: 'unknown', reason: pc.version + tr(' nicht in der EOL-Liste', ' not in the EOL list') };
+          var r = lcRate(e);
+          var strip = function(v){ return String(v).replace(/^pc\./, ''); };
+          var latest = (e.latest && verCmp(strip(pc.version), strip(e.latest)) < 0) ? tr('; neueste Version der Linie: ', '; latest version of the line: ') + e.latest : '';
+          return { status: r.status, value: pc.version + ': ' + r.text + latest };
+        })()
+
+  - id: pc.software.compatibility
+    scope: pc
+    severity: medium
+    legacy: ["PC Kompatibilität"]
+    title: { de: "PC-/AOS-Kompatibilität", en: "PC/AOS compatibility" }
+    expected: { de: "Alle registrierten Cluster mit kompatibler AOS-Version", en: "All registered clusters run a compatible AOS version" }
+    description:
+      de: "Die eingesetzte Prism Central Version ist nicht vollständig kompatibel mit den registrierten Cluster-Versionen. Dies kann zu Funktions- oder Verwaltungsproblemen führen."
+      en: "The Prism Central version in use is not fully compatible with the registered cluster versions. This can cause functional or management problems."
+    recommendation:
+      de: ["Kompatibilitätsmatrix prüfen.", "Unterstützte Versionen einsetzen.", "Upgrade-Reihenfolge gemäß Nutanix Best Practice einhalten (zuerst PC, dann AOS)."]
+      en: ["Check the compatibility matrix.", "Use supported versions.", "Follow the Nutanix best-practice upgrade order (PC first, then AOS)."]
+    sources: ["v4:lifecycle compatibility", "Nutanix Interoperability Matrix"]
+    eval:
+      type: manual
+
+  - id: pc.software.updates
+    scope: pc
+    severity: low
+    legacy: ["Verfügbare Updates"]
+    title: { de: "Verfügbare PC-Updates", en: "Available PC updates" }
+    expected: { de: "Keine ausstehenden Updates", en: "No pending updates" }
+    description:
+      de: "Für Prism Central stehen Updates zur Verfügung, die aktuell nicht installiert sind. LCM zeigt nur One-Click-Updates: Neuere Versionen können es trotzdem geben (siehe „PC-Version“ und die EOL-Liste). Dadurch können bekannte Fehler, Sicherheitsrisiken oder Einschränkungen bestehen bleiben."
+      en: "Updates are available for Prism Central that are not currently installed. LCM shows one-click updates only: newer versions may exist anyway (see \"PC version\" and the EOL list). Known bugs, security risks or limitations may therefore persist."
+    recommendation:
+      de: ["Verfügbare Updates bewerten.", "Wartungsfenster einplanen.", "Release Notes prüfen.", "Updates zeitnah einspielen."]
+      en: ["Assess the available updates.", "Plan a maintenance window.", "Review the release notes.", "Install updates promptly."]
+    sources: ["v4:lifecycle (PC) hasAvailableUpgrades", "v4:lifecycle entities availableVersions"]
+    eval:
+      type: status
+      status: "lcmUpdatesStatus(pc.software && pc.software.lcm)"
+
+  - id: pc.software.lcm
+    scope: pc
+    severity: medium
+    legacy: ["LCM"]
+    title: { de: "LCM auf Prism Central", en: "LCM on Prism Central" }
+    expected: { de: "Letztes Inventory erfolgreich und nicht älter als 30 Tage", en: "Last inventory successful and not older than 30 days" }
+    description:
+      de: "Der Lifecycle Manager in Prism Central arbeitet nicht fehlerfrei oder kann verfügbare Updates nicht korrekt ermitteln. Dadurch können notwendige Aktualisierungen unentdeckt bleiben."
+      en: "The Lifecycle Manager in Prism Central does not work correctly or cannot determine available updates. Required updates may therefore go undetected."
+    recommendation:
+      de: ["LCM-Status analysieren.", "Inventarisierung erneut durchführen.", "Fehlerprotokolle prüfen.", "LCM-Dienste validieren."]
+      en: ["Analyse the LCM status.", "Run the inventory again.", "Check the error logs.", "Validate the LCM services."]
+    sources: ["v4:lifecycle (PC) lastInventoryTime, isLastInventorySuccessful, frameworkUpdate"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = pc.software && pc.software.lcm;
+          if (!l || l.lastInventoryOk === undefined || l.lastInventoryOk === null) return { status: 'unknown', reason: tr('keine LCM-Daten', 'no LCM data') };
+          var d = daysSince(l.lastInventory);
+          if (!l.lastInventoryOk) return { status: 'crit', value: tr('Inventory fehlgeschlagen', 'Inventory failed') };
+          if (d === null) return { status: 'unknown', reason: tr('Zeitpunkt des Inventorys unbekannt', 'time of the inventory unknown') };
+          var inv = 'Inventory ' + ageAgo(l.lastInventory);
+          if (d > p.x_max_days || l.frameworkUpdateAvailable) return { status: 'warn', value: inv + (l.frameworkUpdateAvailable ? tr(', Framework-Update verfügbar', ', framework update available') : '') };
+          return { status: 'ok', value: inv };
+        })()
+    params: { x_max_days: 30 }
+
+  - id: pc.software.uploaded-bundles
+    scope: pc
+    severity: low
+    title: { de: "LCM auf Prism Central: hochgeladene Bundles", en: "LCM on Prism Central: uploaded bundles" }
+    expected: { de: "Keine alten Bundles im LCM-Speicher (Direct Uploads)", en: "No old bundles in the LCM storage (direct uploads)" }
+    description:
+      de: "Im Speicher des Lifecycle Managers von Prism Central (LCM → Direct Uploads) liegen hochgeladene Bundles. Das geht bei jeder Update-Quelle, auch bei Verbindung zum Nutanix Portal. Solche Pakete können veraltet sein, belegen Speicherplatz und werden bei einem Update unter Umständen nicht mehr gebraucht. Nicht mehr benötigte Bundles können gelöscht werden."
+      en: "Uploaded bundles are stored in the storage of the Lifecycle Manager of Prism Central (LCM → Direct Uploads). This is possible with any update source, also when connected to the Nutanix Portal. Such packages may be outdated, take up storage and are possibly no longer needed for an update. Bundles that are no longer needed can be deleted."
+    recommendation:
+      de: ["Hochgeladene Bundles prüfen: Version und Datum mit dem aktuellen Stand vergleichen.", "Nicht mehr benötigte oder veraltete Bundles unter LCM → Direct Uploads löschen.", "Für ein geplantes Update nur das passende Bundle behalten."]
+      en: ["Review the uploaded bundles: compare version and date with the current state.", "Delete bundles that are outdated or no longer needed under LCM → Direct Uploads.", "For a planned update keep only the matching bundle."]
+    sources: ["v4:lifecycle bundles (clusterExtId, name, sizeBytes, createdTime)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var b = pc.software && pc.software.lcm && pc.software.lcm.uploadedBundles;
+          if (b === null || b === undefined) return { status: 'unknown', reason: tr('keine Angabe zu hochgeladenen Bundles', 'no information on uploaded bundles') };
+          if (!b.length) return { status: 'ok', value: tr('keine', 'none') };
+          var total = 0;
+          var affected = b.map(function(x){
+            total += x.sizeBytes || 0;
+            var gb = (x.sizeBytes || 0) / 1e9; var g = gb >= 0.1 ? gb.toFixed(1) : (gb * 1000).toFixed(0);
+            var unit = gb >= 0.1 ? 'GB' : 'MB';
+            return x.name + ' (' + tr(g.replace('.', ','), g) + ' ' + unit + (x.createdAt ? ', ' + String(x.createdAt).slice(0, 10) : '') + ')';
+          });
+          var t = (total / 1e9).toFixed(1);
+          return { status: 'warn', value: b.length + tr(b.length === 1 ? ' Bundle' : ' Bundles', b.length === 1 ? ' bundle' : ' bundles') + ' (' + tr(t.replace('.', ','), t) + ' GB)' + tr(', ggf. veraltet', ', possibly outdated'), affected: affected };
+        })()

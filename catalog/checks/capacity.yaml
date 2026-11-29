@@ -1,0 +1,312 @@
+# Kapazität & Performance (Cluster). Format siehe network.yaml.
+# Auslastungs-Schwellen sind N+1-orientiert (Default: Peak über 30 Tage > 75 % warn, > 85 % crit) und überschreibbar.
+
+category: capacity
+checks:
+  - id: cap.cpu.usage
+    scope: cluster
+    severity: high
+    legacy: ["Cluster CPU Usage"]
+    title: { de: "CPU-Auslastung (30 Tage)", en: "CPU usage (30 days)" }
+    expected: { de: "Durchschnitt unter 75 %, Peak unter 75 % (N+1-Reserve); kritisch ab Durchschnitt 85 %", en: "Average below 75 %, peak below 75 % (N+1 reserve); critical from an average of 85 %" }
+    description:
+      de: "Die CPU-Auslastung des Clusters liegt über den letzten 30 Tage zeitweise oder dauerhaft über dem empfohlenen Bereich (N+1 bei RF2 bzw. N+2 bei RF3). Dies kann zu Ressourcenengpässen führen, bei einem Node-Ausfall nicht mehr abgefangen werden und die Performance virtueller Maschinen beeinträchtigen. Bewertet werden der 30-Tage-Durchschnitt (kritisch ab 85 %) und der Spitzenwert (ab 75 % eine Warnung): Ein einzelner Spitzenwert allein ist nie kritisch."
+      en: "Over the last 30 days the cluster CPU usage is temporarily or permanently above the recommended range (N+1 for RF2, N+2 for RF3). This can lead to resource shortages, cannot be absorbed after a node failure and can impair VM performance. The 30-day average (critical from 85 %) and the peak (a warning from 75 %) are rated: a single peak alone is never critical."
+    recommendation:
+      de: ["CPU-intensive Workloads identifizieren.", "Ressourcenverteilung optimieren.", "Kapazitätserweiterung prüfen.", "Langfristige Auslastungsentwicklung überwachen."]
+      en: ["Identify CPU-intensive workloads.", "Optimise resource distribution.", "Evaluate a capacity extension.", "Monitor the long-term utilisation trend."]
+    sources: ["v4 stats hypervisorCpuUsagePpm (30 days, average and peak)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var peak = c.capacity.cpuPeakPct, avg = c.capacity.cpuAvgPct;
+          if (peak === null || peak === undefined) return { status: 'unknown', reason: tr('Wert nicht verfügbar', 'Value not available') };
+          var hasAvg = avg !== null && avg !== undefined;
+          // the average decides critical; a high peak alone is a warning. Without an average the peak decides as before.
+          var s = hasAvg ? (avg > p.crit_above ? 'crit' : ((avg > p.warn_above || peak > p.warn_above) ? 'warn' : 'ok')) : (peak > p.crit_above ? 'crit' : (peak > p.warn_above ? 'warn' : 'ok'));
+          return { status: s, value: 'Peak ' + peak + ' %' + (hasAvg ? ', Ø ' + avg + ' %' : '') };
+        })()
+    params: { warn_above: 75, crit_above: 85 }
+
+  - id: cap.ram.usage
+    scope: cluster
+    severity: high
+    legacy: ["Cluser RAM Usage"]
+    title: { de: "RAM-Auslastung (30 Tage)", en: "RAM usage (30 days)" }
+    expected: { de: "Durchschnitt unter 75 %, Peak unter 75 % (N+1-Reserve); kritisch ab Durchschnitt 85 %", en: "Average below 75 %, peak below 75 % (N+1 reserve); critical from an average of 85 %" }
+    description:
+      de: "Die Speicherauslastung des Clusters befindet sich über den letzten 30 Tage auf einem hohen Niveau. Dies kann die verfügbare Reserve für Failover-Szenarien und neue Workloads einschränken. Im HA-Fall können möglicherweise nicht alle VMs wieder gestartet werden. Bewertet werden der 30-Tage-Durchschnitt (kritisch ab 85 %) und der Spitzenwert (ab 75 % eine Warnung): Ein einzelner Spitzenwert allein ist nie kritisch."
+      en: "Over the last 30 days the cluster memory usage is at a high level. This can limit the reserve available for failover scenarios and new workloads. In an HA event not all VMs may be restarted. The 30-day average (critical from 85 %) and the peak (a warning from 75 %) are rated: a single peak alone is never critical."
+    recommendation:
+      de: ["Speicherverbrauch analysieren.", "Nicht benötigte Ressourcen freigeben.", "Kapazitätserweiterung bewerten.", "Speicherentwicklung regelmäßig überwachen."]
+      en: ["Analyse memory consumption.", "Release unneeded resources.", "Evaluate a capacity extension.", "Monitor memory growth regularly."]
+    sources: ["v4 stats hypervisorMemoryUsagePpm (30 days, average and peak)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var peak = c.capacity.memPeakPct, avg = c.capacity.memAvgPct;
+          if (peak === null || peak === undefined) return { status: 'unknown', reason: tr('Wert nicht verfügbar', 'Value not available') };
+          var hasAvg = avg !== null && avg !== undefined;
+          // the average decides critical; a high peak alone is a warning. Without an average the peak decides as before.
+          var s = hasAvg ? (avg > p.crit_above ? 'crit' : ((avg > p.warn_above || peak > p.warn_above) ? 'warn' : 'ok')) : (peak > p.crit_above ? 'crit' : (peak > p.warn_above ? 'warn' : 'ok'));
+          return { status: s, value: 'Peak ' + peak + ' %' + (hasAvg ? ', Ø ' + avg + ' %' : '') };
+        })()
+    params: { warn_above: 75, crit_above: 85 }
+
+  - id: cap.cpu.overcommit
+    scope: cluster
+    severity: medium
+    legacy: ["CPU Overcommit"]
+    title: { de: "CPU-Überbuchung (vCPU : Thread)", en: "CPU overcommit (vCPU : thread)" }
+    expected: { de: "Höchstens 4 vCPUs je physischem Thread", en: "At most 4 vCPUs per physical thread" }
+    description:
+      de: "Das Verhältnis von vCPUs zu physischen CPU-Threads überschreitet die empfohlenen Best-Practice-Werte (vCPU : Thread = 4 : 1). Dadurch können CPU-Contention und erhöhte Antwortzeiten auftreten."
+      en: "The ratio of vCPUs to physical CPU threads exceeds the recommended best-practice value (vCPU : thread = 4 : 1). CPU contention and increased response times can result."
+    recommendation:
+      de: ["CPU-Zuweisungen überprüfen.", "Überdimensionierte VMs identifizieren und verkleinern.", "Workloads neu verteilen.", "Cluster-Erweiterung prüfen."]
+      en: ["Review CPU assignments.", "Identify and right-size oversized VMs.", "Redistribute workloads.", "Consider a cluster expansion."]
+    sources: ["v4 stats aggregateVmConfiguredVcpus", "v4:clustermgmt hosts numberOfCpuThreads"]
+    eval:
+      type: value
+      # Statistik-Wert; ohne Statistik (z. B. keine laufende VM) aus den eingeschalteten VMs berechnet
+      value: "(function(){ var r = c.capacity.vcpuToThreadRatio; if (r !== null && r !== undefined) return r; var th = 0, ok = c.hosts && c.hosts.length; (c.hosts || []).forEach(function(h){ if (h.threads) th += h.threads; else ok = false; }); if (!ok || !th || !c.vms) return null; var v = 0; vmsOn(c).forEach(function(x){ v += x.vcpus || 0; }); return Math.round(v / th * 100) / 100; })()"
+      unit: ": 1"
+    params: { warn_above: 4 }
+
+  - id: cap.storage.usage
+    scope: cluster
+    severity: high
+    legacy: ["Storage Usage"]
+    title: { de: "Speicherauslastung vs. Resilient Capacity", en: "Storage usage vs. resilient capacity" }
+    expected: { de: "Nutzung unterhalb der Resilient-Capacity-Schwelle", en: "Usage below the resilient capacity threshold" }
+    description:
+      de: "Die Speicherauslastung des Clusters befindet sich oberhalb des empfohlenen Bereichs bzw. der Resilient-Capacity-Schwelle. Hohe Auslastungen können Rebuild-Prozesse, Upgrades und die allgemeine Cluster-Performance beeinträchtigen."
+      en: "Cluster storage usage is above the recommended range or the resilient capacity threshold. High utilisation can impair rebuilds, upgrades and overall cluster performance."
+    recommendation:
+      de: ["Nicht benötigte Daten bereinigen.", "Snapshot- und Replikationsrichtlinien überprüfen.", "Kapazitätserweiterung planen.", "Speicherwachstum überwachen."]
+      en: ["Clean up unneeded data.", "Review snapshot and replication policies.", "Plan a capacity extension.", "Monitor storage growth."]
+    sources: ["v4 stats storage.usageBytes / capacityBytes", "v4:clustermgmt resilientCapacityWarningThresholdPercentage", "v1 clusterUsageWarning/CriticalAlertThresholdPct"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var u = c.capacity.storageUsedPct;
+          if (u === null || u === undefined) return { status: 'unknown', reason: tr('keine Speicherauslastung', 'no storage usage data') };
+          var warnAt = c.capacity.resilientWarnPct || c.capacity.usageWarnPct || p.x_warn_pct;
+          var critAt = c.capacity.usageCritPct || p.x_crit_pct;
+          var st = u >= critAt ? 'crit' : (u > warnAt ? 'warn' : 'ok');
+          return { status: st, value: u + tr(' % (Schwelle ', ' % (threshold ') + warnAt + ' %)' };
+        })()
+    params: { x_warn_pct: 75, x_crit_pct: 90 }
+
+  - id: cap.storage.runway
+    scope: cluster
+    severity: high
+    legacy: ["Cluster Ressource Consumption"]
+    title: { de: "Storage-Runway", en: "Storage runway" }
+    expected: { de: "Mindestens 180 Tage bis zur Kapazitätsgrenze", en: "At least 180 days until capacity is exhausted" }
+    description:
+      de: "Die verfügbaren Cluster-Ressourcen nähern sich anhand des Wachstumstrends den definierten Kapazitätsgrenzen (Runway). Dies reduziert die Flexibilität für Wachstum, Wartungsarbeiten und Failover-Szenarien."
+      en: "Based on the growth trend, the available cluster resources are approaching the defined capacity limits (runway). This reduces flexibility for growth, maintenance and failover scenarios."
+    recommendation:
+      de: ["Kapazitätsplanung durchführen.", "Wachstumstrends bewerten.", "Cluster-Erweiterung vorbereiten.", "Nicht genutzte Ressourcen bereinigen."]
+      en: ["Perform capacity planning.", "Assess growth trends.", "Prepare a cluster expansion.", "Clean up unused resources."]
+    sources: ["v4:aiops targetRunwayDays", "v4 stats (Trend)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var d = c.capacity.runwayDays;
+          if (d === null || d === undefined) return { status: 'unknown', reason: c.capacity.storageUsedBytes ? tr('zu wenig Verlauf für eine Trendberechnung (weniger als 7 Tage Statistik)', 'too little history for a trend calculation (less than 7 days of statistics)') : tr('keine Speicher-Statistik', 'no storage statistics') };
+          return { status: d < p.crit_below ? 'crit' : d < p.warn_below ? 'warn' : 'ok', value: d >= 3650 ? tr('über 10 Jahre (kein Wachstum)', 'over 10 years (no growth)') : d + tr(' Tage', ' days') };
+        })()
+    params: { warn_below: 180, crit_below: 90 }
+
+  - id: cap.storage.overprovisioning
+    scope: cluster
+    severity: medium
+    title: { de: "Thin-Provisioning-Überbuchung", en: "Thin provisioning overcommit" }
+    expected: { de: "Provisionierte VM-Disks höchstens 150 % der nutzbaren Kapazität", en: "Provisioned VM disks at most 150 % of the usable capacity" }
+    description:
+      de: "Die Summe der provisionierten (thin) VM-Disks wird mit der nutzbaren Kapazität des Clusters (physische Kapazität geteilt durch den Redundanzfaktor) verglichen. Ist die Kapazität stark überbucht, kann der Speicher vollaufen, wenn die VMs ihre Disks tatsächlich füllen – ohne dass das rechtzeitig sichtbar wird. Zusätzlich werden gesetzte Advertised Capacities der Container ausgewiesen."
+      en: "The sum of the provisioned (thin) VM disks is compared with the usable capacity of the cluster (physical capacity divided by the redundancy factor). If the capacity is heavily overcommitted, storage can run full when VMs actually fill their disks – without this becoming visible in time. Advertised capacities set on containers are reported as well."
+    recommendation:
+      de: ["Überbuchung bewusst festlegen und überwachen (Storage-Runway).", "Große, kaum genutzte Disks verkleinern oder Kapazität erweitern.", "Für kritische Container Reservierungen bzw. Advertised Capacity nutzen."]
+      en: ["Define and monitor overcommitment deliberately (storage runway).", "Shrink large, barely used disks or add capacity.", "Use reservations or advertised capacity for critical containers."]
+    sources: ["v4:vmm vms disks diskSizeBytes", "v4:clustermgmt stats storageCapacityBytes", "v4:clustermgmt storage-containers"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var cap = c.capacity.storageCapacityBytes, rf = c.redundancyFactor || 2;
+          if (!cap || !c.vms) return { status: 'unknown', reason: tr('keine Kapazitäts- oder VM-Daten', 'no capacity or VM data') };
+          var have = false, prov = 0;
+          c.vms.forEach(function(v){ if (v.isAgentVm) return; if (v.diskBytes !== undefined && v.diskBytes !== null) { have = true; prov += v.diskBytes; } });
+          if (!have && c.vms.length) return { status: 'unknown', reason: tr('keine Disk-Größen der VMs', 'no VM disk sizes') };
+          var usable = cap / rf, r = pct(prov, usable);
+          var adv = (c.containers || []).filter(function(k){ return !k.internal && k.advertisedBytes; }).length;
+          var v = bytes(prov) + tr(' provisioniert von ', ' provisioned of ') + bytes(usable) + tr(' nutzbar (', ' usable (') + r + ' %, RF' + rf + ')' + (adv ? '; ' + adv + tr(' Container mit Advertised Capacity', ' containers with advertised capacity') : '');
+          return { status: r > p.x_crit_pct ? 'crit' : r > p.x_warn_pct ? 'warn' : 'ok', value: v };
+        })()
+    params: { x_warn_pct: 150, x_crit_pct: 300 }
+
+  - id: cap.storage.alert-thresholds
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Storage-Alert-Schwellen", en: "Storage alert thresholds" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die konfigurierten Warn- und Kritisch-Schwellen für die Cluster-Speicherauslastung. Abweichungen vom Standard sollten dokumentiert und begründet sein."
+      en: "Shows the configured warning and critical thresholds for cluster storage usage. Deviations from the default should be documented and justified."
+    recommendation:
+      de: ["Angepasste Schwellwerte dokumentieren und regelmäßig überprüfen."]
+      en: ["Document customised thresholds and review them regularly."]
+    sources: ["v1 clusterUsageWarningAlertThresholdPct, clusterUsageCriticalAlertThresholdPct"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var w = c.capacity.usageWarnPct, k = c.capacity.usageCritPct;
+          if (w === null || w === undefined || k === null || k === undefined) return { status: 'unknown', reason: tr('keine Schwellwerte', 'no thresholds') };
+          return { status: 'info', value: tr('Warnung ', 'Warning ') + w + tr(' % / Kritisch ', ' % / Critical ') + k + ' %' };
+        })()
+
+  - id: cap.latency
+    scope: cluster
+    severity: medium
+    legacy: ["Storage / Container-Performance"]
+    title: { de: "Storage-Latenz (7 Tage)", en: "Storage latency (7 days)" }
+    expected: { de: "Read- und Write-Latenz unter 5 ms", en: "Read and write latency below 5 ms" }
+    description:
+      de: "Es wurden erhöhte Latenzen im Storage festgestellt (Durchschnitt der letzten 7 Tage). Dies kann sich direkt auf die Performance der darauf betriebenen virtuellen Maschinen auswirken."
+      en: "Elevated storage latencies were found (7-day average). This can directly affect the performance of the VMs running on it."
+    recommendation:
+      de: ["Betroffene Workloads analysieren.", "Ursachen für hohe IOPS oder Latenzen identifizieren.", "Storage-Last gleichmäßiger verteilen.", "Hardware- und Netzwerkkomponenten prüfen."]
+      en: ["Analyse the affected workloads.", "Identify the causes of high IOPS or latency.", "Distribute storage load more evenly.", "Check hardware and network components."]
+    sources: ["v4 stats controllerAvgReadIoLatencyMicros, controllerAvgWriteIoLatencyMicros"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var r = c.capacity.latencyReadMs, w = c.capacity.latencyWriteMs;
+          var has = function(v){ return v !== null && v !== undefined; };
+          if (!has(r) && !has(w)) return { status: 'unknown', reason: tr('keine Latenzdaten', 'no latency data') };
+          var m = Math.max(has(r) ? r : 0, has(w) ? w : 0);
+          return { status: m > p.x_crit_ms ? 'crit' : (m > p.x_warn_ms ? 'warn' : 'ok'), value: 'Read ' + (has(r) ? r : '–') + ' ms / Write ' + (has(w) ? w : '–') + ' ms' };
+        })()
+    params: { x_warn_ms: 5, x_crit_ms: 20 }
+
+  - id: cap.content-cache
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Content-Cache-Hit-Rate", en: "Content cache hit rate" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die Trefferquote des Content Cache (dedupliziertes Lese-Caching). Eine niedrige Quote ist bei vielen Workloads normal und kein Fehler."
+      en: "Shows the hit rate of the content cache (deduplicated read cache). A low rate is normal for many workloads and not an error."
+    recommendation:
+      de: ["Nur bei Performance-Auffälligkeiten im Kontext der Workloads bewerten."]
+      en: ["Assess only in the context of the workloads when performance issues occur."]
+    sources: ["v1 contentCacheHitPpm"]
+    eval:
+      type: value
+      value: "c.capacity.contentCacheHitPct"
+      display: "c.capacity.contentCacheHitPct + ' %'"
+
+  - id: cap.data-reduction
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Data-Reduction-Ratio", en: "Data reduction ratio" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt das erreichte Verhältnis aus Kompression, Deduplizierung und Erasure Coding. Es dient der Einordnung des Kapazitätsbedarfs."
+      en: "Shows the achieved ratio of compression, deduplication and erasure coding. It helps put capacity demand into context."
+    recommendation:
+      de: ["Bei niedriger Ratio Kompression und Erasure Coding auf den Storage-Containern prüfen."]
+      en: ["With a low ratio review compression and erasure coding on the storage containers."]
+    sources: ["v4 stats dataReductionOverallSavingRatio"]
+    eval:
+      type: value
+      value: "c.capacity.dataReductionRatio"
+      display: "c.capacity.dataReductionRatio + ' : 1'"
+
+  - id: cap.reclaimable-space
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Rückgewinnbarer Speicher (Snapshots, Recycle Bin)", en: "Reclaimable space (snapshots, recycle bin)" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt den durch Snapshot-Löschung rückgewinnbaren Speicher sowie die Größe und Aufbewahrungsdauer (TTL) des Recycle Bin. Große Werte können Kapazität binden."
+      en: "Shows the space reclaimable by deleting snapshots as well as the size and retention (TTL) of the recycle bin. Large values can tie up capacity."
+    recommendation:
+      de: ["Nicht mehr benötigte Snapshots entfernen.", "TTL des Recycle Bin an den Bedarf anpassen."]
+      en: ["Remove snapshots that are no longer needed.", "Adjust the recycle bin TTL to actual needs."]
+    sources: ["v1 snapshotReclaimableBytes, recycleBinUsageBytes, recycleBinTtlSecs"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.capacity.snapshotReclaimableBytes, r = c.capacity.recycleBinBytes, t = c.capacity.recycleBinTtlSecs;
+          if ((s === null || s === undefined) && (r === null || r === undefined)) return { status: 'unknown', reason: tr('keine Daten', 'no data') };
+          return { status: 'info', value: 'Snapshots ' + bytes(s) + ', Recycle Bin ' + bytes(r) + (t ? ' (TTL ' + Math.round(t / 3600) + ' h)' : '') };
+        })()
+
+  - id: cap.vm-efficiency.performance
+    scope: cluster
+    severity: medium
+    title: { de: "VM-Effizienz: Bully- und Constrained-VMs", en: "VM efficiency: bully and constrained VMs" }
+    expected: { de: "Weniger als 5 % der VMs betroffen", en: "Fewer than 5 % of VMs affected" }
+    description:
+      de: "Es wurde festgestellt, dass ein relevanter Anteil der VMs als „Bully“ (verursacht Ressourcenengpässe für andere) oder „Constrained“ (durch Ressourcenmangel eingeschränkt) eingestuft ist. Dies deutet auf Performance-Probleme durch Ressourcenkonkurrenz hin."
+      en: "A relevant share of VMs is classified as bully (causing resource contention for others) or constrained (limited by lack of resources). This points to performance problems caused by resource contention."
+    recommendation:
+      de: ["Betroffene VMs in Prism Central (VM-Effizienz) analysieren.", "VMs anpassen oder auf andere Hosts bzw. Cluster verteilen.", "Kapazitätserweiterung prüfen."]
+      en: ["Analyse the affected VMs in Prism Central (VM efficiency).", "Resize VMs or distribute them across hosts or clusters.", "Consider a capacity extension."]
+    sources: ["v3 clusters bully_vm_num, constrained_vm_num"]
+    eval:
+      when: "c.vmEfficiency || vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs – keine Effizienzdaten", en: "no powered-on VMs – no efficiency data" }
+      type: status
+      status: >-
+        (function(){
+          var e = c.vmEfficiency;
+          // the denominator is the guest VMs of the cluster (Prism's own total also counts the CVMs and the Prism Central VM); the numbers come from Prism
+          var g = c.vms ? guestVms(c).length : null, total = g !== null ? g : e.total;
+          if (!total || e.bully === null || e.bully === undefined || e.constrained === null || e.constrained === undefined) return { status: 'unknown', reason: tr('keine VM-Effizienzdaten', 'no VM efficiency data') };
+          var r = pct(e.bully + e.constrained, total);
+          return { status: r > p.x_warn_pct ? 'warn' : 'ok', value: (e.bully + e.constrained) + tr(' von ', ' of ') + total + (g !== null ? tr(' Gast-VMs (', ' guest VMs (') : ' VMs (') + r + tr(' %, Zählung durch Prism)', ' %, counted by Prism)') };
+        })()
+    params: { x_warn_pct: 5 }
+
+  - id: cap.vm-efficiency.waste
+    scope: cluster
+    severity: low
+    title: { de: "VM-Effizienz: inaktive und überdimensionierte VMs", en: "VM efficiency: inactive and overprovisioned VMs" }
+    expected: { de: "Weniger als 20 % der VMs betroffen", en: "Fewer than 20 % of VMs affected" }
+    description:
+      de: "Es wurde festgestellt, dass ein hoher Anteil der VMs als „Inactive“ (kaum genutzt) oder „Overprovisioned“ (überdimensioniert) eingestuft ist. Dadurch werden CPU-, RAM- und Speicherressourcen gebunden, die anderweitig genutzt werden könnten."
+      en: "A high share of VMs is classified as inactive (barely used) or overprovisioned (oversized). This ties up CPU, RAM and storage that could be used elsewhere."
+    recommendation:
+      de: ["Inaktive VMs prüfen und ggf. archivieren oder löschen.", "Überdimensionierte VMs gemäß Empfehlung verkleinern (Right-Sizing)."]
+      en: ["Review inactive VMs and archive or delete them where appropriate.", "Right-size overprovisioned VMs according to the recommendation."]
+    sources: ["v3 clusters inactive_vm_num, overprovisioned_vm_num"]
+    eval:
+      when: "c.vmEfficiency || vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs – keine Effizienzdaten", en: "no powered-on VMs – no efficiency data" }
+      type: status
+      status: >-
+        (function(){
+          var e = c.vmEfficiency;
+          // the denominator is the guest VMs of the cluster (Prism's own total also counts the CVMs and the Prism Central VM); the numbers come from Prism
+          var g = c.vms ? guestVms(c).length : null, total = g !== null ? g : e.total;
+          if (!total || e.inactive === null || e.inactive === undefined || e.overprovisioned === null || e.overprovisioned === undefined) return { status: 'unknown', reason: tr('keine VM-Effizienzdaten', 'no VM efficiency data') };
+          var r = pct(e.inactive + e.overprovisioned, total);
+          return { status: r > p.x_warn_pct ? 'warn' : 'ok', value: (e.inactive + e.overprovisioned) + tr(' von ', ' of ') + total + (g !== null ? tr(' Gast-VMs (', ' guest VMs (') : ' VMs (') + r + tr(' %, Zählung durch Prism)', ' %, counted by Prism)') };
+        })()
+    params: { x_warn_pct: 20 }

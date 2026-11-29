@@ -1,0 +1,29 @@
+# nucheck – einfachster Stack (Community, ohne Lizenz) / simplest stack (community, no license)
+# Ein Container, ein Volume. Hauptschlüssel und Admin-Passwort stehen in der Datei .env neben dieser Datei:
+# one container, one volume. Master key and admin password live in the .env file next to this one:
+#
+#   printf 'HC_MASTER_KEY=%s\nHC_ADMIN_PASSWORD=%s\n' "$(openssl rand -base64 32)" "$(openssl rand -base64 18)" > .env
+#   chmod 600 .env
+#   docker compose -f docker-compose.community.yml up -d      # danach / then: https://localhost:8443
+#
+# Den Hauptschlüssel (.env) sicher aufbewahren: ohne ihn sind die gespeicherten Daten unlesbar.
+# Keep the master key safe: without it the stored data is unreadable. Alle Optionen / all options: docs/deployment.md
+services:
+  nucheck:
+    image: ${HC_IMAGE:-ghcr.io/nucheck/nc-core:latest}
+    container_name: nucheck
+    restart: unless-stopped
+    ports:
+      - "${HC_PORT:-8443}:8443"
+    environment:
+      HC_MASTER_KEY: ${HC_MASTER_KEY:?HC_MASTER_KEY fehlt, siehe Kopfzeile dieser Datei / missing, see the header of this file}
+      HC_ADMIN_USER: ${HC_ADMIN_USER:-admin}
+      HC_ADMIN_PASSWORD: ${HC_ADMIN_PASSWORD:-}   # nur beim allerersten Start nötig / first start only
+    volumes:
+      - nucheck-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  nucheck-data:

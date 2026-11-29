@@ -1,0 +1,79 @@
+# Prism Central – Lizenzen & Support (PC-Scope).
+
+category: pc-licensing
+checks:
+  - id: pc.licensing.status
+    scope: pc
+    severity: high
+    legacy: ["Prism Central Lizenzstatus"]
+    title: { de: "PC-Lizenzstatus", en: "PC licence status" }
+    expected: { de: "Gültige Lizenz, frühestes Ablaufdatum > 60 Tage", en: "Valid licence, earliest expiry > 60 days" }
+    description:
+      de: "Für Prism Central wurde eine fehlende, ungültige, abgelaufene oder bald ablaufende Lizenz festgestellt. Dadurch können Funktionen eingeschränkt oder nicht mehr verfügbar sein."
+      en: "A missing, invalid, expired or soon-to-expire licence was found for Prism Central. Functions may be limited or no longer available."
+    recommendation:
+      de: ["Lizenzstatus überprüfen.", "Fehlende oder abgelaufene Lizenzen erneuern.", "Lizenzzuweisungen validieren.", "Laufzeiten regelmäßig kontrollieren."]
+      en: ["Check the licence status.", "Renew missing or expired licences.", "Validate licence assignments.", "Check terms regularly."]
+    sources: ["v4:licensing licenses", "v1 license"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = pc.licensing;
+          if (!l || l.trialEnded === undefined || l.trialEnded === null) return { status: 'unknown', reason: tr('keine Lizenzdaten', 'no license data') };
+          if (l.trialEnded) return { status: 'crit', value: tr('Testlizenz abgelaufen', 'trial license expired') };
+          var dated = (l.licenses || []).filter(function(x){ return x.expiresAt; });
+          var first = null;
+          dated.forEach(function(x){ var d = daysUntil(x.expiresAt); if (d !== null && (first === null || d < first)) first = d; });
+          var d = first !== null ? first : daysUntil(l.earliestExpiry);
+          if (d === null) return { status: 'unknown', reason: tr('Ablaufdatum unbekannt', 'expiry date unknown') };
+          var soon = dated.filter(function(x){ return daysUntil(x.expiresAt) === d; });
+          var later = dated.filter(function(x){ return daysUntil(x.expiresAt) !== d; });
+          var names = function(a){ return a.map(function(x){ return x.name; }).join(', '); };
+          var txt = d < 0 ? tr('abgelaufen seit ', 'expired ') + (-d) + tr(' Tagen', ' days ago') : tr('läuft in ', 'expires in ') + d + tr(' Tagen ab', ' days');
+          var v = txt + (soon.length ? ' (' + dateText(soon[0].expiresAt) + '): ' + names(soon) : '');
+          var st = d < p.x_crit_days ? 'crit' : (d < p.x_warn_days ? 'warn' : 'ok');
+          return { status: st, value: v, affected: later.map(function(x){ return x.name + ': ' + dateText(x.expiresAt) + ' (' + daysUntil(x.expiresAt) + tr(' Tage)', ' days)'); }) };
+        })()
+    params: { x_warn_days: 60, x_crit_days: 30 }
+
+  - id: pc.licensing.compliance
+    scope: pc
+    severity: high
+    legacy: ["Lizenz Compliance"]
+    title: { de: "Lizenz-Compliance", en: "Licence compliance" }
+    expected: { de: "Keine Lizenzverstöße, alle genutzten Features lizenziert", en: "No licence violations, all used features licensed" }
+    description:
+      de: "Die aktuelle Nutzung der Prism Central Funktionen entspricht nicht den vorhandenen Lizenzrechten. Dies kann zu Compliance-Risiken und Einschränkungen im Supportfall führen."
+      en: "Current use of Prism Central functions does not match the licence entitlements. This can lead to compliance risks and restrictions in support cases."
+    recommendation:
+      de: ["Lizenzierung mit der tatsächlichen Nutzung abgleichen.", "Lizenzbestand anpassen.", "Regelmäßige Lizenzreviews durchführen."]
+      en: ["Reconcile licensing with actual usage.", "Adjust the licence inventory.", "Perform regular licence reviews."]
+    sources: ["v4:licensing compliance", "v1 license (violations)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = pc.licensing;
+          var none = function(x){ return x === null || x === undefined; };
+          if (!l || (none(l.compliance) && none(l.hasViolations) && none(l.nonCompliantFeatures))) return { status: 'unknown', reason: tr('keine Lizenzdaten', 'no license data') };
+          var bad = uniq((l.compliance || []).filter(function(x){ return x.compliant === false; }).map(function(x){ return (x.licenseType ? x.licenseType + ': ' : '') + x.service + (x.enforcement ? ' (' + x.enforcement + ')' : ''); }));
+          if (bad.length) return { status: 'crit', value: tr('nicht konform: ', 'non-compliant: ') + bad.join(', '), affected: bad };
+          if (l.hasViolations === true || l.nonCompliantFeatures === true) return { status: 'crit', value: tr('Verstöße oder nicht konforme Features gemeldet (Details im Lizenzbereich von Prism Central)', 'violations or non-compliant features reported (details in the licensing section of Prism Central)') };
+          return { status: 'ok', value: tr('konform', 'compliant') };
+        })()
+
+  - id: pc.licensing.support
+    scope: pc
+    severity: medium
+    legacy: ["Support Satus"]
+    title: { de: "Support-Vertrag", en: "Support contract" }
+    expected: { de: "Aktiver Herstellersupport für PC und Komponenten", en: "Active vendor support for PC and components" }
+    description:
+      de: "Für die eingesetzte Prism Central Version oder zugehörige Komponenten besteht möglicherweise kein aktiver Herstellersupport mehr. Fehlerbehebungen und Herstellerunterstützung sind dadurch eingeschränkt."
+      en: "There may be no active vendor support for the Prism Central version or related components. Bug fixes and vendor assistance are therefore limited."
+    recommendation:
+      de: ["Supportstatus im Support-Portal prüfen.", "Supportverträge verlängern.", "Unterstützte Versionen einsetzen.", "Supportlaufzeiten überwachen."]
+      en: ["Check the support status in the support portal.", "Renew support contracts.", "Use supported versions.", "Monitor support terms."]
+    sources: ["manuell (Support-Portal)"]
+    eval: { type: manual }

@@ -1,0 +1,236 @@
+# Netzwerk (Cluster) – Musterdatei für den Katalog-Aufbau.
+#
+# eval.type:
+#   value    → `value` liefert Zahl/Bool/String; Bewertung über params (warn_/crit_above|below, expect/else, *_values, min_ok/min_warn)
+#   entities → `source` liefert Liste, `match` filtert betroffene Elemente (Variable x), `label` benennt sie;
+#              Bewertung über Anzahl (warn_/crit_above), Anteil (warn_/crit_pct_above) oder on_match (Default warn)
+#   status   → Ausdruck liefert "ok"|"warn"|"crit"|"info"|"na" oder {status, value, reason}
+#   manual   → wird im Review bewertet (optional mit eval.status als Hinweis: Wert und betroffene Objekte werden gezeigt, der Status bleibt offen)
+# Eigene Parameter für Ausdrücke: x_<name>, im Ausdruck als p.x_<name>.
+
+category: network
+checks:
+  - id: net.cluster-vip-fqdn
+    scope: cluster
+    severity: medium
+    legacy: ["Cluster IP/FQDN"]
+    title: { de: "Cluster-VIP und FQDN", en: "Cluster VIP and FQDN" }
+    expected: { de: "Cluster-VIP konfiguriert (FQDN empfohlen)", en: "Cluster VIP configured (FQDN recommended)" }
+    description:
+      de: "Die Cluster Virtual IP (VIP) ermöglicht einen konsistenten Management-Zugriff auf das Nutanix-Cluster, ein FQDN erleichtert Zertifikate und Integrationen mit externen Systemen. Ohne VIP ist der Zugriff nicht stabil (kritisch). Ein fehlender FQDN ist nur ein Hinweis."
+      en: "A cluster virtual IP (VIP) provides consistent management access to the Nutanix cluster, and an FQDN makes certificates and integrations with external systems easier. Without a VIP access is not stable (critical). A missing FQDN is only a note."
+    recommendation:
+      de: ["Cluster-VIP konfigurieren und Erreichbarkeit prüfen.", "FQDN im Cluster hinterlegen.", "DNS-Auflösung für den Cluster sicherstellen.", "Administrative Zugriffe über den FQDN durchführen."]
+      en: ["Configure the cluster VIP and verify reachability.", "Set the FQDN on the cluster.", "Ensure DNS resolution for the cluster.", "Use the FQDN for administrative access."]
+    sources: ["v4:clustermgmt clusters.network", "v2 cluster"]
+    eval:
+      type: status
+      status: "!c.network.externalIp ? 'crit' : (!c.network.fqdn ? 'info' : 'ok')"
+      display: "(c.network.externalIp || tr('keine VIP', 'no VIP')) + ' / ' + (c.network.fqdn || tr('kein FQDN', 'no FQDN'))"
+
+  - id: net.dns.servers
+    scope: cluster
+    severity: medium
+    legacy: ["DNS Konfiguration"]
+    title: { de: "DNS-Server", en: "DNS servers" }
+    expected: { de: "Mindestens 2 DNS-Server", en: "At least 2 DNS servers" }
+    description:
+      de: "Es sind zu wenige DNS-Server konfiguriert. Fällt der einzige DNS-Server aus, sind Cluster-Kommunikation, Zertifikatsprüfungen, Updates und externe Integrationen beeinträchtigt."
+      en: "Too few DNS servers are configured. If the only DNS server fails, cluster communication, certificate validation, updates and external integrations are affected."
+    recommendation:
+      de: ["Mindestens zwei DNS-Server konfigurieren.", "Erreichbarkeit aller DNS-Server prüfen.", "Forward- und Reverse-Lookups validieren.", "DNS-Einstellungen auf allen Clustern vereinheitlichen."]
+      en: ["Configure at least two DNS servers.", "Verify that all DNS servers are reachable.", "Validate forward and reverse lookups.", "Align DNS settings across all clusters."]
+    sources: ["v4:clustermgmt clusters.network.nameServerIpList", "v2 cluster/name_servers"]
+    eval:
+      type: value
+      value: "len(c.network.dnsServers)"
+      display: "len(c.network.dnsServers) + ' (' + join(c.network.dnsServers) + ')'"
+    params: { warn_below: 2, crit_below: 1 }
+
+  - id: net.ntp.servers
+    scope: cluster
+    severity: high
+    legacy: ["NTP Konfiguration"]
+    title: { de: "NTP-Server", en: "NTP servers" }
+    expected: { de: "Mindestens 3 NTP-Server (Quorum)", en: "At least 3 NTP servers (quorum)" }
+    description:
+      de: "Die Zeitsynchronisation ist nicht ausreichend redundant konfiguriert. Mit weniger als drei Zeitquellen kann eine fehlerhafte Quelle nicht erkannt werden; Zeitabweichungen führen zu Problemen bei Authentifizierung, Zertifikaten und Cluster-Diensten."
+      en: "Time synchronisation is not sufficiently redundant. With fewer than three sources a faulty source cannot be detected; time drift causes problems with authentication, certificates and cluster services."
+    recommendation:
+      de: ["Mindestens 3 NTP-Server konfigurieren.", "Erreichbarkeit der NTP-Quellen sicherstellen.", "Zeitabweichungen korrigieren.", "Synchronisationsstatus regelmäßig überwachen."]
+      en: ["Configure at least 3 NTP servers.", "Ensure the NTP sources are reachable.", "Correct any time drift.", "Monitor the synchronisation status regularly."]
+    references: ["https://portal.nutanix.com/kb/4519"]
+    sources: ["v4:clustermgmt clusters.network.ntpServerIpList", "v2 cluster/ntp_servers"]
+    eval:
+      type: value
+      value: "len(c.network.ntpServers)"
+      display: "len(c.network.ntpServers) + ' (' + join(c.network.ntpServers) + ')'"
+    params: { warn_below: 3, crit_below: 1 }
+
+  - id: net.vswitch.bond-mode
+    scope: cluster
+    severity: medium
+    legacy: ["vSwitch Settings"]
+    title: { de: "vSwitch-Bond-Modus", en: "vSwitch bond mode" }
+    expected: { de: "Active-Backup bei 2 Uplinks, Balance-SLB/LACP ab mehr Uplinks", en: "Active-backup with 2 uplinks, balance-SLB/LACP with more" }
+    description:
+      de: "Die vSwitch-Konfiguration weicht von den Best Practices ab oder ist fehlerhaft. Ein unpassender Bond-Modus oder ein fehlerhaftes Deployment kann zu Kommunikations- oder Performanceproblemen führen."
+      en: "The vSwitch configuration deviates from best practice or is faulty. An unsuitable bond mode or a failed deployment can cause communication or performance issues."
+    recommendation:
+      de: ["vSwitch-Konfiguration überprüfen.", "VLAN- und Bonding-Einstellungen validieren.", "Konfiguration zwischen allen Hosts vereinheitlichen.", "Abweichungen dokumentieren und bereinigen."]
+      en: ["Review the vSwitch configuration.", "Validate VLAN and bonding settings.", "Align the configuration across all hosts.", "Document and resolve deviations."]
+    sources: ["v4:networking virtual-switches"]
+    eval:
+      when: "!isCE(c)"
+      when_reason: { de: "Community Edition (verschachtelt): keine physischen Uplinks", en: "Community Edition (nested): no physical uplinks" }
+      type: entities
+      source: "c.network.vswitches"
+      match: "x.hasDeploymentError || x.hasUpdateInProgress || ['ACTIVE_BACKUP','BALANCE_SLB','BALANCE_TCP'].indexOf(String(x.bondMode).toUpperCase()) < 0"
+      label: "(function(){ var up = (c.network.hostNics || []).filter(function(n){ return n.isUplink; }); var hosts = uniq(up.map(function(n){ return n.host; })); var per = hosts.length ? Math.round(up.length / hosts.length * 10) / 10 : null; return x.name + ' (' + x.bondMode + (String(x.bondMode).toUpperCase() === 'NONE' && per !== null && per <= 1 ? tr(' – kein Bond, nur 1 Uplink je Host: keine NIC-Redundanz', ' – no bond, only 1 uplink per host: no NIC redundancy') : '') + (x.hasDeploymentError ? tr(', Deployment-Fehler', ', deployment errors') : '') + ')'; })()"
+    params: { on_match: warn }
+
+  - id: net.uplink.single-switch
+    scope: cluster
+    severity: high
+    title: { de: "Uplink-Redundanz über Switches", en: "Uplink redundancy across switches" }
+    expected: { de: "Uplinks jedes Hosts an mindestens zwei Switches", en: "Each host's uplinks connect to at least two switches" }
+    description:
+      de: "Bei mindestens einem Host sind alle aktiven Uplinks mit demselben physischen Switch verbunden (per LLDP ermittelt). Fällt dieser Switch aus oder wird er gewartet, verliert der Host die Netzwerkverbindung – ein Single Point of Failure."
+      en: "On at least one host all active uplinks are connected to the same physical switch (detected via LLDP). A failure or maintenance of that switch disconnects the host – a single point of failure."
+    recommendation:
+      de: ["Uplinks jedes Hosts auf zwei getrennte Switches verteilen.", "Switch-Redundanz (MLAG/vPC oder getrennte Fabrics) prüfen.", "LLDP auf Switches und Hosts aktiviert lassen, um die Topologie überwachen zu können."]
+      en: ["Distribute each host's uplinks across two separate switches.", "Verify switch redundancy (MLAG/vPC or separate fabrics).", "Keep LLDP enabled on switches and hosts to monitor the topology."]
+    sources: ["v4:clustermgmt hosts/{id}/host-nics (switchDeviceId, LLDP)"]
+    eval:
+      when: "!isCE(c)"
+      when_reason: { de: "Community Edition (verschachtelt): keine physischen Uplinks", en: "Community Edition (nested): no physical uplinks" }
+      type: status
+      status: >-
+        (function(){
+          var up = (c.network.hostNics || []).filter(function(n){ return n.isUplink && n.status === 'UP'; });
+          if (!up.length) return { status: 'unknown', reason: tr('keine Uplink-Daten', 'no uplink data') };
+          if (!up.some(function(n){ return n.switchId; })) return { status: 'unknown', reason: tr('keine LLDP-Daten – LLDP auf Switches aktivieren', 'no LLDP data – enable LLDP on the switches') };
+          var byHost = {};
+          up.forEach(function(n){ (byHost[n.host] = byHost[n.host] || {})[n.switchId || '?'] = true; });
+          var spof = Object.keys(byHost).filter(function(h){ return Object.keys(byHost[h]).length < 2; });
+          return { status: spof.length ? 'crit' : 'ok', value: spof.length ? tr('Ein Switch: ', 'One switch: ') + spof.join(', ') : tr('alle Hosts redundant', 'all hosts redundant') };
+        })()
+
+  - id: net.uplink.speed
+    scope: cluster
+    severity: medium
+    legacy: ["Network Links"]
+    title: { de: "Uplink-Status und -Geschwindigkeit", en: "Uplink status and speed" }
+    expected: { de: "Alle Uplinks UP mit mindestens 10 Gbit/s", en: "All uplinks UP at 10 Gbit/s or more" }
+    description:
+      de: "Auf einem oder mehreren Hosts sind Uplinks ausgefallen oder laufen mit weniger als 10 Gbit/s. Dadurch ist die Netzwerkredundanz eingeschränkt oder die verfügbare Bandbreite für Storage-Replikation reduziert."
+      en: "On one or more hosts uplinks are down or run below 10 Gbit/s. Network redundancy is reduced or the bandwidth available for storage replication is limited."
+    recommendation:
+      de: ["Betroffene Netzwerkverbindungen prüfen.", "Verkabelung, Transceiver und Switchports kontrollieren.", "Link-Redundanz wiederherstellen.", "Uplinks mit mindestens 10 Gbit/s betreiben."]
+      en: ["Check the affected network links.", "Inspect cabling, transceivers and switch ports.", "Restore link redundancy.", "Run uplinks at 10 Gbit/s or more."]
+    sources: ["v4:clustermgmt host-nics (interfaceStatus, linkSpeedInKbps)"]
+    eval:
+      type: entities
+      source: "c.network.hostNics.filter(function(n){ return n.isUplink; })"
+      match: "x.status !== 'UP' || (x.linkSpeedKbps && x.linkSpeedKbps < p.x_min_speed_kbps)"
+      label: "x.host + ' ' + x.name + ' (' + (x.status !== 'UP' ? 'DOWN' : (x.linkSpeedKbps / 1000000) + ' Gbit/s') + ')'"
+    params: { on_match: warn, x_min_speed_kbps: 10000000 }
+
+  - id: net.mtu.consistency
+    scope: cluster
+    severity: low
+    legacy: ["MTU Konfiguration"]
+    title: { de: "MTU-Konsistenz", en: "MTU consistency" }
+    expected: { de: "Einheitliche MTU auf allen Uplinks und vSwitches", en: "Consistent MTU across all uplinks and vSwitches" }
+    description:
+      de: "Die MTU-Konfiguration ist innerhalb der Cluster-Komponenten nicht einheitlich. Abweichende MTU-Werte führen zu Fragmentierung, Paketverlusten und Performanceproblemen."
+      en: "The MTU configuration is inconsistent across cluster components. Mismatched MTU values cause fragmentation, packet loss and performance issues."
+    recommendation:
+      de: ["MTU-Einstellungen auf Hosts, CVMs und Switches abgleichen.", "Jumbo Frames nur durchgängig (End-to-End) konfigurieren.", "End-to-End-Konnektivität validieren.", "MTU-Konfiguration dokumentieren."]
+      en: ["Align MTU settings on hosts, CVMs and switches.", "Configure jumbo frames only end to end.", "Validate end-to-end connectivity.", "Document the MTU configuration."]
+    sources: ["v4:networking virtual-switches", "v4:clustermgmt host-nics"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var v = uniq((c.network.hostNics || []).filter(function(n){ return n.isUplink && n.mtu; }).map(function(n){ return n.mtu; })
+            .concat((c.network.vswitches || []).filter(function(s){ return s.mtu; }).map(function(s){ return s.mtu; })));
+          if (!v.length) return { status: 'unknown', reason: tr('keine MTU-Daten', 'no MTU data') };
+          return { status: v.length > 1 ? 'warn' : 'ok', value: v.join(' / ') };
+        })()
+
+  - id: net.lldp
+    scope: cluster
+    severity: low
+    title: { de: "LLDP", en: "LLDP" }
+    expected: { de: "LLDP aktiviert", en: "LLDP enabled" }
+    description:
+      de: "LLDP ist nicht aktiviert. Ohne LLDP lassen sich die Switch-Topologie und damit Single Points of Failure bei den Uplinks nicht automatisch prüfen."
+      en: "LLDP is not enabled. Without LLDP the switch topology – and therefore uplink single points of failure – cannot be verified automatically."
+    recommendation:
+      de: ["LLDP auf den Hosts (AHV) und den Top-of-Rack-Switches aktivieren."]
+      en: ["Enable LLDP on the hosts (AHV) and the top-of-rack switches."]
+    sources: ["v1 cluster.enableLldpTx"]
+    eval:
+      type: value
+      value: "c.network.lldpEnabled"
+    params: { expect: true, else: warn }
+
+  - id: net.ip-pool-usage
+    scope: cluster
+    severity: medium
+    title: { de: "IP-Pool-Auslastung (IPAM)", en: "IP pool usage (IPAM)" }
+    expected: { de: "IPAM-Pools unter 85 % belegt", en: "IPAM pools below 85 % used" }
+    description:
+      de: "Mindestens ein von AHV verwalteter IP-Pool (IPAM) ist fast vollständig belegt. Neue VMs erhalten dann keine Adresse mehr."
+      en: "At least one AHV-managed IP pool (IPAM) is almost exhausted. New VMs will not receive an address."
+    recommendation:
+      de: ["IP-Pool erweitern oder nicht mehr genutzte Reservierungen freigeben.", "Auslastung der Subnetze regelmäßig überwachen."]
+      en: ["Extend the IP pool or release unused reservations.", "Monitor subnet usage regularly."]
+    sources: ["v4:networking subnets.ipUsage"]
+    eval:
+      type: entities
+      source: "c.network.subnets.filter(function(s){ return s.ipamEnabled; })"
+      match: "x.ipUsagePct >= p.x_warn_pct"
+      label: "x.name + ' (VLAN ' + x.vlanId + ', ' + x.ipUsagePct + ' %)'"
+    params: { on_match: warn, x_warn_pct: 85 }
+
+  - id: net.duplicate-vlan
+    scope: cluster
+    severity: low
+    title: { de: "Doppelte VLAN-Subnetze", en: "Duplicate VLAN subnets" }
+    expected: { de: "Jede VLAN-ID nur einmal je vSwitch", en: "Each VLAN ID only once per vSwitch" }
+    description:
+      de: "Mehrere Subnetze verwenden dieselbe VLAN-ID. Das führt leicht zu Fehlzuordnungen von VMs und erschwert den Betrieb."
+      en: "Several subnets use the same VLAN ID. This easily leads to VMs being attached to the wrong network and complicates operations."
+    recommendation:
+      de: ["Doppelte Subnetze konsolidieren oder eindeutig benennen.", "Netzwerkdokumentation abgleichen."]
+      en: ["Consolidate duplicate subnets or name them unambiguously.", "Reconcile the network documentation."]
+    sources: ["v4:networking subnets", "v2 networks"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!c.network || !c.network.subnets) return { status: 'unknown', reason: tr('keine Subnetz-Daten', 'no subnet data') };
+          var by = {};
+          c.network.subnets.forEach(function(s){ if (s.type !== 'VLAN') return; var k = (s.vswitch || '') + '|' + s.vlanId; (by[k] = by[k] || []).push(s.name); });
+          var dup = Object.keys(by).filter(function(k){ return by[k].length > 1; }).map(function(k){ return 'VLAN ' + k.split('|')[1] + ': ' + by[k].join(', '); });
+          return { status: dup.length ? 'warn' : 'ok', value: dup.length ? dup.join('; ') : tr('keine', 'none'), affected: dup };
+        })()
+
+  - id: net.backplane-segmentation
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Netzwerksegmentierung (Backplane)", en: "Network segmentation (backplane)" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob der CVM-Backplane-Traffic in ein eigenes Netz segmentiert ist."
+      en: "Shows whether CVM backplane traffic is segmented into a separate network."
+    recommendation:
+      de: ["In Umgebungen mit erhöhtem Schutzbedarf Backplane-Segmentierung erwägen."]
+      en: ["Consider backplane segmentation in environments with elevated security requirements."]
+    sources: ["v4:clustermgmt clusters.network.backplane"]
+    eval:
+      type: value
+      value: "c.network.backplaneSegmentation"

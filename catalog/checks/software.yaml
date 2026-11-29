@@ -1,0 +1,425 @@
+# Software & Lifecycle (Cluster). Format siehe network.yaml.
+# Hinweis: Versionsschwellen (min_ok/min_warn) sind Defaults und per Override anpassbar.
+# EOL-/Support-Ende-Daten kommen aus den Nutanix-Portal-Listen (Einstellungen → Lebenszyklus-Daten, env.lifecycle).
+
+category: software
+checks:
+  - id: sw.aos.version
+    scope: cluster
+    severity: high
+    legacy: ["AOS-Version"]
+    title: { de: "AOS-Version", en: "AOS version" }
+    expected: { de: "Aktuelle, unterstützte AOS-Version (ab 7.0)", en: "Current, supported AOS version (7.0 or later)" }
+    description:
+      de: "Die installierte AOS-Version befindet sich nicht auf dem aktuellen empfohlenen Release-Stand oder hat das Ende des regulären Supports erreicht. Dadurch können wichtige Fehlerbehebungen, Sicherheitsupdates und neue Funktionen fehlen."
+      en: "The installed AOS version is not on the currently recommended release or has reached the end of regular support. Important bug fixes, security updates and new features may therefore be missing."
+    recommendation:
+      de: ["Upgrade auf eine von Nutanix empfohlene AOS-Version planen.", "Vor dem Upgrade die Kompatibilität mit eingesetzten Produkten und Erweiterungen prüfen.", "Regelmäßige Überprüfung der Softwarestände etablieren."]
+      en: ["Plan an upgrade to a Nutanix-recommended AOS version.", "Check compatibility with the products and extensions in use before the upgrade.", "Establish a regular review of software levels."]
+    sources: ["v4:clustermgmt clusters.config.buildInfo", "v2 cluster"]
+    eval:
+      type: value
+      value: "c.aosVersion"
+      display: "(function(){ var v = c.aosVersion; if (v && lcLoaded('aos')) { var e = lcRelease('aos', v); if (e && e.latest && verCmp(v, e.latest) < 0) return v + tr(' (neuere Version der Linie: ', ' (newer version of the line: ') + e.latest + tr('; LCM zeigt nur One-Click-Updates)', '; LCM shows one-click updates only)'); } return v; })()"
+    params: { min_ok: "7.0", min_warn: "6.10" }
+
+  - id: sw.aos.lts-sts
+    scope: cluster
+    severity: low
+    title: { de: "AOS Release-Typ (LTS/STS)", en: "AOS release type (LTS/STS)" }
+    expected: { de: "Long-Term-Support-Release (LTS) – gilt nur bis AOS 6.10", en: "Long-term support release (LTS) – applies up to AOS 6.10 only" }
+    description:
+      de: "Es wurde festgestellt, dass ein Short-Term-Support-Release (STS) von AOS im Einsatz ist. STS-Releases haben einen deutlich kürzeren Supportzeitraum und erfordern häufigere Upgrades."
+      en: "A short-term support (STS) AOS release is in use. STS releases have a considerably shorter support period and require more frequent upgrades."
+    recommendation:
+      de: ["Für Produktivumgebungen auf einen LTS-Release wechseln.", "Upgrade-Zyklus und Supportende der eingesetzten Version dokumentieren."]
+      en: ["Move production environments to an LTS release.", "Document the upgrade cycle and end of support of the installed version."]
+    sources: ["v4:clustermgmt clusters.config.buildInfo.isLongTermSupport"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!c.aosVersion) return { status: 'unknown', reason: tr('AOS-Version unbekannt', 'AOS version unknown') };
+          // Ab AOS 7.0 gibt es kein LTS/STS-Modell mehr (6.10 ist laut Nutanix-EOL-Liste das letzte Release
+          // nach dem alten LTS/STS-Modell); das Support-Ende bewertet sw.aos.eol.
+          if (verCmp(c.aosVersion, '7.0') >= 0) return { status: 'info', value: c.aosVersion + tr(' – Release-Modell ohne LTS/STS (ab AOS 7.0), Support-Ende siehe EOL-Check', ' – release model without LTS/STS (from AOS 7.0), see the EOL check for end of support') };
+          if (c.isLts === undefined || c.isLts === null) return { status: 'unknown', reason: tr('LTS/STS unbekannt', 'LTS/STS unknown') };
+          return { status: c.isLts ? 'ok' : 'warn', value: c.aosVersion + (c.isLts ? ' (LTS)' : ' (STS)') };
+        })()
+  - id: sw.ahv.version
+    scope: cluster
+    severity: medium
+    legacy: ["AHV-Version"]
+    title: { de: "AHV-Version", en: "AHV version" }
+    expected: { de: "Aktuelle, unterstützte AHV-Version (ab 10.0)", en: "Current, supported AHV version (10.0 or later)" }
+    description:
+      de: "Die installierte AHV-Version entspricht nicht dem aktuellen empfohlenen Versionsstand oder wird nur noch eingeschränkt unterstützt. Dies kann zu Kompatibilitäts- oder Supporteinschränkungen führen. Geprüft wird nur die Mindestversion; LCM zeigt nur One-Click-Updates, neuere Versionen können es trotzdem geben (es gibt keine Referenzliste für den aktuellen AHV-Stand)."
+      en: "The installed AHV version does not match the currently recommended version or is only supported to a limited extent. This can lead to compatibility or support restrictions. Only the minimum version is checked; LCM shows one-click updates only, newer versions may exist anyway (there is no reference list for the current AHV release)."
+    recommendation:
+      de: ["Upgrade auf eine unterstützte AHV-Version durchführen.", "Kompatibilität mit Gastbetriebssystemen und Drittanbieter-Lösungen prüfen.", "AHV-Version an die aktuelle AOS-Version anpassen."]
+      en: ["Upgrade to a supported AHV version.", "Check compatibility with guest operating systems and third-party solutions.", "Align the AHV version with the current AOS version."]
+    sources: ["v4:lifecycle entities (AHV)", "v1 hosts hypervisorFullName"]
+    eval:
+      type: status
+      when: "c.hypervisor === 'AHV'"
+      status: >-
+        (function(){
+          var v = c.software.ahvVersion;
+          if (!v) return { status: 'unknown', reason: tr('keine AHV-Version', 'no AHV version') };
+          var m = String(v).match(/^(?:AHV-)?(\d+\.\d+(?:\.\d+)*)$/);
+          if (!m) return { status: 'warn', value: v, reason: tr('Legacy-Versionsschema (el7/el8) – deutlich veraltet', 'legacy version scheme (el7/el8) – clearly outdated') };
+          if (verCmp(m[1], p.x_min_ok) >= 0) return { status: 'ok', value: m[1] };
+          return { status: verCmp(m[1], p.x_min_warn) >= 0 ? 'warn' : 'crit', value: m[1] };
+        })()
+    params: { x_min_ok: "10.0", x_min_warn: "9.0" }
+
+  - id: sw.ncc.version
+    scope: cluster
+    severity: low
+    legacy: ["NCC-Version"]
+    title: { de: "NCC-Version", en: "NCC version" }
+    expected: { de: "Aktuelle NCC-Version (ab 5.0)", en: "Current NCC version (5.0 or later)" }
+    description:
+      de: "Die NCC-Version ist veraltet und enthält möglicherweise nicht die aktuellsten Prüfungen und Best-Practice-Validierungen. Dadurch können relevante Konfigurations- oder Betriebsprobleme unentdeckt bleiben. Geprüft wird nur die Mindestversion; LCM zeigt nur One-Click-Updates, neuere Versionen können es trotzdem geben (es gibt keine Referenzliste für den aktuellen NCC-Stand)."
+      en: "The NCC version is outdated and may not contain the latest checks and best-practice validations. Relevant configuration or operational problems may go undetected. Only the minimum version is checked; LCM shows one-click updates only, newer versions may exist anyway (there is no reference list for the current NCC release)."
+    recommendation:
+      de: ["NCC auf den aktuellen Stand aktualisieren.", "NCC-Checks regelmäßig durchführen.", "Ergebnisse dokumentieren und bewerten."]
+      en: ["Update NCC to the current version.", "Run NCC checks regularly.", "Document and assess the results."]
+    sources: ["v4:lifecycle entities (NCC)", "v2 cluster version info"]
+    eval:
+      type: value
+      value: "c.software.nccVersion"
+    params: { min_ok: "5.0", min_warn: "4.6" }
+
+  - id: sw.foundation.version
+    scope: cluster
+    severity: low
+    title: { de: "Foundation-Version", en: "Foundation version" }
+    expected: { de: "Aktuelle Foundation-Version (ab 5.7)", en: "Current Foundation version (5.7 or later)" }
+    description:
+      de: "Die Foundation-Version ist veraltet. Bei Cluster-Erweiterungen oder Re-Imaging-Vorgängen können dadurch Kompatibilitätsprobleme mit neueren AOS-/AHV-Versionen und Hardwaremodellen auftreten."
+      en: "The Foundation version is outdated. Cluster expansions or re-imaging can run into compatibility issues with newer AOS/AHV versions and hardware models."
+    recommendation:
+      de: ["Foundation über LCM auf die aktuelle Version aktualisieren.", "Vor Cluster-Erweiterungen die Foundation-Kompatibilität prüfen."]
+      en: ["Update Foundation to the current version via LCM.", "Check Foundation compatibility before cluster expansions."]
+    sources: ["v4:lifecycle entities (Foundation)"]
+    eval:
+      type: value
+      value: "c.software.foundationVersion"
+    params: { min_ok: "5.7", min_warn: "5.3" }
+
+  - id: sw.lcm.version
+    scope: cluster
+    severity: medium
+    legacy: ["LCM-Version"]
+    title: { de: "LCM-Version", en: "LCM version" }
+    expected: { de: "Aktuelle LCM-Version (ab 3.2)", en: "Current LCM version (3.2 or later)" }
+    description:
+      de: "Die eingesetzte Version des Lifecycle Managers entspricht nicht dem aktuellen Stand. Veraltete LCM-Versionen können die Erkennung oder Installation neuer Software- und Firmwarestände beeinträchtigen."
+      en: "The installed Lifecycle Manager version is not current. Outdated LCM versions can impair the detection or installation of new software and firmware."
+    recommendation:
+      de: ["LCM auf die aktuelle unterstützte Version aktualisieren.", "Nach dem Update eine vollständige Inventarisierung durchführen.", "Kompatibilität mit der eingesetzten AOS-Version prüfen."]
+      en: ["Update LCM to the current supported version.", "Run a full inventory after the update.", "Check compatibility with the installed AOS version."]
+    sources: ["v4:lifecycle config / entities (LCM)"]
+    eval:
+      type: value
+      value: "c.software.lcm.version"
+    params: { min_ok: "3.2", min_warn: "3.0" }
+
+  - id: sw.lcm.framework-update
+    scope: cluster
+    severity: medium
+    title: { de: "LCM-Framework-Update", en: "LCM framework update" }
+    expected: { de: "Kein Framework-Update ausstehend", en: "No framework update pending" }
+    description:
+      de: "Es wurde festgestellt, dass ein Update des LCM-Frameworks verfügbar ist. Solange es nicht installiert ist, können neue Software- und Firmwarestände nicht vollständig erkannt oder installiert werden."
+      en: "An update of the LCM framework is available. Until it is installed, new software and firmware levels cannot be fully detected or installed."
+    recommendation:
+      de: ["LCM-Framework-Update installieren (Inventory ausführen).", "Danach Inventarisierung wiederholen."]
+      en: ["Install the LCM framework update (run inventory).", "Repeat the inventory afterwards."]
+    sources: ["v4:lifecycle status frameworkUpdate"]
+    eval:
+      type: value
+      value: "c.software.lcm.frameworkUpdateAvailable"
+    params: { expect: false, else: warn }
+
+  - id: sw.lcm.inventory
+    scope: cluster
+    severity: medium
+    legacy: ["LCM Status"]
+    title: { de: "LCM-Inventory (Alter und Erfolg)", en: "LCM inventory (age and success)" }
+    expected: { de: "Letztes Inventory erfolgreich und nicht älter als 30 Tage", en: "Last inventory successful and not older than 30 days" }
+    description:
+      de: "Der Lifecycle Manager befindet sich nicht in einem fehlerfreien Zustand. Es wurde festgestellt, dass die letzte Inventarisierung fehlgeschlagen, unvollständig oder zu alt ist. Dadurch kann kein vollständiger Lifecycle-Betrieb gewährleistet werden und verfügbare Updates werden nicht erkannt."
+      en: "The Lifecycle Manager is not in a healthy state. The last inventory was found to have failed, to be incomplete or to be too old. A complete lifecycle operation cannot be guaranteed and available updates are not detected."
+    recommendation:
+      de: ["Fehlerprotokolle analysieren.", "LCM-Dienste und erforderliche Abhängigkeiten prüfen.", "Inventarisierung erneut ausführen.", "Fehler gemäß Nutanix KB beheben."]
+      en: ["Analyse the error logs.", "Check LCM services and required dependencies.", "Run the inventory again.", "Fix errors according to the Nutanix KB."]
+    sources: ["v4:lifecycle status lastInventoryTime, isLastInventorySuccessful"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.software.lcm;
+          if (l.lastInventoryOk === null || l.lastInventoryOk === undefined) return { status: 'unknown', reason: tr('kein Inventory-Status', 'no inventory status') };
+          var age = daysSince(l.lastInventory);
+          var txt = (age === null ? tr('Alter unbekannt', 'age unknown') : tr('Inventory ', 'inventory ') + ageAgo(l.lastInventory)) + (l.lastInventoryOk ? '' : tr(', fehlgeschlagen', ', failed'));
+          if (!l.lastInventoryOk) return { status: 'crit', value: txt };
+          if (l.inventoryIncomplete) return { status: 'warn', value: txt + tr(', unvollständig', ', incomplete') };
+          if (age === null) return { status: 'unknown', reason: tr('kein Inventory-Zeitpunkt', 'no inventory time') };
+          return { status: age > p.x_max_age_days ? 'warn' : 'ok', value: txt };
+        })()
+    params: { x_max_age_days: 30 }
+
+  - id: sw.lcm.source
+    scope: cluster
+    severity: low
+    title: { de: "LCM Update-Quelle", en: "LCM update source" }
+    expected: { de: "Information: woher LCM Updates bezieht", en: "Information: where LCM fetches updates from" }
+    description:
+      de: "Zeigt, woher der Lifecycle Manager seine Updates bezieht: direkt vom Nutanix Portal (verbunden) oder in einer Dark Site über einen eigenen Webserver oder per Direct Upload. In einer Dark Site gibt es weder automatisches Inventory noch automatisches NCC-Update, diese beiden Prüfungen sind dann nicht anwendbar. Das ist eine Information, keine Abweichung."
+      en: "Shows where the Lifecycle Manager fetches its updates from: directly from the Nutanix Portal (connected) or, in a dark site, from your own web server or by direct upload. A dark site has neither an automatic inventory nor an automatic NCC update, so those two checks do not apply. This is information, not a deviation."
+    recommendation:
+      de: ["Sicherstellen, dass die Quelle zur Betriebsvorgabe passt.", "In einer Dark Site Inventory und Updates von Hand oder nach Plan anstoßen und Bundles aktuell halten."]
+      en: ["Make sure the source matches the operating policy.", "In a dark site, start inventory and updates by hand or on a schedule and keep the bundles current."]
+    sources: ["v4:lifecycle config connectivityType (per cluster, X-Cluster-Id)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var ct = c.software.lcm.connectivity;
+          if (!ct) return { status: 'unknown', reason: tr('keine Angabe zur Update-Quelle', 'no information on the update source') };
+          var names = { CONNECTED_SITE: tr('Nutanix Portal (verbunden)', 'Nutanix Portal (connected)'), DARKSITE_DIRECT_UPLOAD: tr('Dark Site: Direct Upload', 'Dark site: direct upload'), DARKSITE_WEB_SERVER: tr('Dark Site: Webserver', 'Dark site: web server') };
+          return { status: 'info', value: names[ct] || ct };
+        })()
+
+  - id: sw.lcm.auto-inventory
+    scope: cluster
+    severity: low
+    title: { de: "LCM Auto-Inventory", en: "LCM auto inventory" }
+    expected: { de: "Information: Zustand und Uhrzeit der automatischen Inventarisierung", en: "Information: state and time of the automatic inventory" }
+    description:
+      de: "Zeigt, ob der Lifecycle Manager automatisch inventarisiert und zu welcher Uhrzeit. Ohne automatische Inventarisierung werden verfügbare Updates erst nach einer manuellen Inventarisierung sichtbar. Nur bei der Quelle Nutanix Portal anwendbar, in einer Dark Site gibt es keine automatische Inventarisierung. Das ist eine Information, keine Abweichung."
+      en: "Shows whether the Lifecycle Manager runs an automatic inventory and at what time. Without it, available updates only become visible after a manual inventory. Applies only to the source Nutanix Portal; a dark site has no automatic inventory. This is information, not a deviation."
+    recommendation:
+      de: ["Automatische LCM-Inventarisierung aktivieren.", "Ausführungsintervall gemäß Betriebsrichtlinien festlegen.", "Erfolgreiche Ausführung regelmäßig kontrollieren."]
+      en: ["Enable automatic LCM inventory.", "Set the schedule according to operating policies.", "Check regularly that runs succeed."]
+    sources: ["v4:lifecycle config isAutoInventoryEnabled, autoInventorySchedule, connectivityType (per cluster)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.software.lcm; var notConnected = l.connectivity ? l.connectivity !== 'CONNECTED_SITE' : l.darkSite === true;
+          if (notConnected) return { status: 'na', reason: tr('LCM bezieht Updates nicht über das Nutanix Portal (Dark Site): es gibt keine automatische Inventarisierung und kein automatisches Update', 'LCM does not fetch updates from the Nutanix Portal (dark site): there is no automatic inventory and no automatic update') };
+          if (l.autoInventory === null || l.autoInventory === undefined) return { status: 'unknown', reason: tr('keine Angabe zum automatischen Inventory', 'no information on the automatic inventory') };
+          return { status: 'info', value: l.autoInventory ? tr('aktiv', 'active') + (l.autoInventorySchedule ? ' (' + l.autoInventorySchedule + ')' : '') : tr('inaktiv', 'inactive') };
+        })()
+
+  - id: sw.lcm.auto-update-ncc
+    scope: cluster
+    severity: low
+    title: { de: "NCC-Auto-Update (LCM)", en: "NCC automatic update (LCM)" }
+    expected: { de: "Information: ob LCM NCC automatisch aktualisiert", en: "Information: whether LCM updates NCC automatically" }
+    description:
+      de: "Zeigt, ob LCM NCC nach dem automatischen Inventory selbst aktualisiert (LCM-Einstellung „Enable Auto Update for NCC“). Das Update startet erst nach einem Inventory, ohne automatisches Inventory läuft es nicht von selbst. Nur bei der Quelle Nutanix Portal anwendbar. Das ist eine Information, keine Abweichung."
+      en: "Shows whether LCM updates NCC by itself after the automatic inventory (LCM setting “Enable Auto Update for NCC”). The update only starts after an inventory; without an automatic inventory it does not run by itself. Applies only to the source Nutanix Portal. This is information, not a deviation."
+    recommendation:
+      de: ["Entscheiden, ob NCC automatisch oder bewusst von Hand aktualisiert werden soll.", "Bei automatischem Update die Uhrzeit des Auto-Inventorys beachten."]
+      en: ["Decide whether NCC is updated automatically or deliberately by hand.", "With the automatic update, note the time of the auto inventory."]
+    sources: ["v4:lifecycle config hasModuleAutoUpgradeEnabled, connectivityType (per cluster, X-Cluster-Id)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.software.lcm; var notConnected = l.connectivity ? l.connectivity !== 'CONNECTED_SITE' : l.darkSite === true;
+          if (notConnected) return { status: 'na', reason: tr('LCM bezieht Updates nicht über das Nutanix Portal (Dark Site): es gibt keine automatische Inventarisierung und kein automatisches Update', 'LCM does not fetch updates from the Nutanix Portal (dark site): there is no automatic inventory and no automatic update') };
+          if (l.autoUpdateNcc === null || l.autoUpdateNcc === undefined) return { status: 'unknown', reason: tr('keine Angabe zum NCC-Auto-Update', 'no information on the NCC automatic update') };
+          return { status: 'info', value: l.autoUpdateNcc ? tr('aktiv', 'active') : tr('inaktiv', 'inactive') };
+        })()
+
+  - id: sw.lcm.uploaded-bundles
+    scope: cluster
+    severity: low
+    title: { de: "LCM: hochgeladene Bundles", en: "LCM: uploaded bundles" }
+    expected: { de: "Keine alten Bundles im LCM-Speicher (Direct Uploads)", en: "No old bundles in the LCM storage (direct uploads)" }
+    description:
+      de: "Im Speicher des Lifecycle Managers (LCM → Direct Uploads) liegen hochgeladene Bundles. Das geht bei jeder Update-Quelle, auch bei Verbindung zum Nutanix Portal. Solche Pakete können veraltet sein, belegen Speicherplatz und werden bei einem Update unter Umständen nicht mehr gebraucht. Nicht mehr benötigte Bundles können gelöscht werden."
+      en: "Uploaded bundles are stored in the storage of the Lifecycle Manager (LCM → Direct Uploads). This is possible with any update source, also when connected to the Nutanix Portal. Such packages may be outdated, take up storage and are possibly no longer needed for an update. Bundles that are no longer needed can be deleted."
+    recommendation:
+      de: ["Hochgeladene Bundles prüfen: Version und Datum mit dem aktuellen Stand vergleichen.", "Nicht mehr benötigte oder veraltete Bundles unter LCM → Direct Uploads löschen.", "Für ein geplantes Update nur das passende Bundle behalten."]
+      en: ["Review the uploaded bundles: compare version and date with the current state.", "Delete bundles that are outdated or no longer needed under LCM → Direct Uploads.", "For a planned update keep only the matching bundle."]
+    sources: ["v4:lifecycle bundles (clusterExtId, name, sizeBytes, createdTime)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var b = c.software && c.software.lcm && c.software.lcm.uploadedBundles;
+          if (b === null || b === undefined) return { status: 'unknown', reason: tr('keine Angabe zu hochgeladenen Bundles', 'no information on uploaded bundles') };
+          if (!b.length) return { status: 'ok', value: tr('keine', 'none') };
+          var total = 0;
+          var affected = b.map(function(x){
+            total += x.sizeBytes || 0;
+            var gb = (x.sizeBytes || 0) / 1e9; var g = gb >= 0.1 ? gb.toFixed(1) : (gb * 1000).toFixed(0);
+            var unit = gb >= 0.1 ? 'GB' : 'MB';
+            return x.name + ' (' + tr(g.replace('.', ','), g) + ' ' + unit + (x.createdAt ? ', ' + String(x.createdAt).slice(0, 10) : '') + ')';
+          });
+          var t = (total / 1e9).toFixed(1);
+          return { status: 'warn', value: b.length + tr(b.length === 1 ? ' Bundle' : ' Bundles', b.length === 1 ? ' bundle' : ' bundles') + ' (' + tr(t.replace('.', ','), t) + ' GB)' + tr(', ggf. veraltet', ', possibly outdated'), affected: affected };
+        })()
+
+  - id: sw.lcm.https
+    scope: cluster
+    severity: low
+    title: { de: "LCM-Transport (HTTPS)", en: "LCM transport (HTTPS)" }
+    expected: { de: "LCM-Downloads über HTTPS (Nutanix Portal oder Webserver)", en: "LCM downloads over HTTPS (Nutanix Portal or web server)" }
+    description:
+      de: "Es wurde festgestellt, dass LCM Updates über unverschlüsseltes HTTP bezieht. Die Integrität der Downloads ist dadurch weniger gut geschützt. Bei einer Dark Site mit Direct Upload gibt es keinen Download, die Prüfung ist dort nicht anwendbar."
+      en: "LCM was found to fetch updates over unencrypted HTTP, which protects the integrity of downloads less well. A dark site with direct upload has no download, so the check does not apply there."
+    recommendation:
+      de: ["HTTPS für LCM aktivieren.", "Beim Webserver den Zugriff auf das lokale Repository absichern."]
+      en: ["Enable HTTPS for LCM.", "With a web server, secure access to the local repository."]
+    sources: ["v4:lifecycle config isHttpsEnabled, connectivityType"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.software.lcm;
+          if (l.connectivity === 'DARKSITE_DIRECT_UPLOAD') return { status: 'na', reason: tr('Dark Site mit Direct Upload: es gibt keinen Download, HTTPS ist nicht anwendbar', 'dark site with direct upload: there is no download, HTTPS does not apply') };
+          if (l.https === null || l.https === undefined) return { status: 'unknown', reason: tr('keine LCM-Transportdaten', 'no LCM transport data') };
+          if (!l.connectivity && l.darkSite === true) return { status: 'info', value: 'Dark Site' + (l.https ? ' (HTTPS)' : ' (HTTP)') };
+          return { status: l.https ? 'ok' : 'warn', value: l.https ? 'HTTPS' : 'HTTP' };
+        })()
+
+  - id: sw.updates.available
+    scope: cluster
+    severity: low
+    legacy: ["Verfügbare Updates"]
+    title: { de: "Verfügbare Updates", en: "Available updates" }
+    expected: { de: "Keine ausstehenden Software-/Firmware-Updates", en: "No pending software/firmware updates" }
+    description:
+      de: "Für das Cluster stehen Software- oder Firmwareupdates zur Verfügung, die aktuell nicht installiert sind. LCM zeigt nur One-Click-Updates: Neuere Versionen können es trotzdem geben (siehe „AOS-Version“ und die EOL-Liste). Dadurch können bekannte Fehler, Sicherheitslücken oder Stabilitätsprobleme weiterhin bestehen bleiben."
+      en: "Software or firmware updates are available for the cluster that are not installed. LCM shows one-click updates only: newer versions may exist anyway (see \"AOS version\" and the EOL list). Known bugs, security vulnerabilities or stability issues may therefore persist."
+    recommendation:
+      de: ["Verfügbare Updates bewerten und priorisieren.", "Wartungsfenster für die Installation einplanen.", "Vor der Aktualisierung die Release Notes prüfen.", "Regelmäßigen Update-Prozess etablieren."]
+      en: ["Assess and prioritise the available updates.", "Plan a maintenance window for installation.", "Read the release notes before updating.", "Establish a regular update process."]
+    sources: ["v4:lifecycle status hasAvailableUpgrades", "v4:lifecycle entities availableVersions"]
+    eval:
+      type: status
+      status: >-
+        lcmUpdatesStatus(c.software && c.software.lcm)
+  - id: sw.firmware.consistency
+    scope: cluster
+    severity: low
+    title: { de: "Firmware-Konsistenz über alle Nodes", en: "Firmware consistency across nodes" }
+    expected: { de: "BIOS, BMC, HBA und NIC je Hardwaremodell einheitlich", en: "BIOS, BMC, HBA and NIC uniform per hardware model" }
+    description:
+      de: "Es wurde festgestellt, dass Firmware- bzw. Treiberstände (BIOS, BMC, HBA, NIC) innerhalb gleicher Hardwaremodelle voneinander abweichen. Uneinheitliche Stände erschweren den Betrieb und können zu unterschiedlichem Verhalten einzelner Nodes führen."
+      en: "Firmware or driver levels (BIOS, BMC, HBA, NIC) differ between nodes of the same hardware model. Inconsistent levels complicate operations and can cause nodes to behave differently."
+    recommendation:
+      de: ["Firmware über LCM auf allen Nodes auf denselben Stand bringen.", "Fehlgeschlagene oder übersprungene Updates untersuchen.", "Firmware-Stände nach Updates dokumentieren."]
+      en: ["Bring firmware on all nodes to the same level via LCM.", "Investigate failed or skipped updates.", "Document firmware levels after updates."]
+    sources: ["v1 hosts biosVersion, bmcVersion, hbaFirmwaresList", "v4:clustermgmt host-nics firmwareVersion, driverVersion", "v4:lifecycle entities"]
+    eval:
+      when: "!isCE(c)"
+      when_reason: { de: "Community Edition: keine Hardware-Firmware über LCM", en: "Community Edition: no hardware firmware via LCM" }
+      type: status
+      status: >-
+        (function(){
+          if (!c.hosts) return { status: 'unknown', reason: tr('keine Host-Daten', 'no host data') };
+          var diffs = [], checked = 0, used = {};
+          function distinct(list, f) { return uniq(list.map(f)).length; }
+          var models = uniq(c.hosts.map(function(h){ return h.model || '?'; }));
+          ['biosVersion', 'bmcVersion', 'hbaFirmware'].forEach(function(f){
+            models.forEach(function(m){
+              var hs = c.hosts.filter(function(h){ return (h.model || '?') === m && h[f] !== null && h[f] !== undefined; });
+              if (!hs.length) return;
+              checked++; used[f] = true;
+              var n = distinct(hs, function(h){ return String(h[f]); });
+              if (n > 1) diffs.push(f + ' (' + n + tr(' Stände, ', ' versions, ') + m + ')');
+            });
+          });
+          var nics = (c.network && c.network.hostNics) ? c.network.hostNics.filter(function(n){ return n.isUplink; }) : [];
+          ['firmwareVersion', 'driverVersion'].forEach(function(f){
+            var names = uniq(nics.filter(function(n){ return n[f]; }).map(function(n){ return n.name; }));
+            names.forEach(function(nm){
+              var ns = nics.filter(function(n){ return n.name === nm && n[f]; });
+              checked++; used['NIC-' + f] = true;
+              var k = distinct(ns, function(n){ return String(n[f]); });
+              if (k > 1) diffs.push('NIC ' + nm + ' ' + f + ' (' + k + tr(' Stände)', ' versions)'));
+            });
+          });
+          if (!checked) return { status: 'unknown', reason: tr('keine Firmware-Daten', 'no firmware data') };
+          var lbl = { biosVersion: 'BIOS', bmcVersion: 'BMC', hbaFirmware: 'HBA', 'NIC-firmwareVersion': tr('NIC-Firmware', 'NIC firmware'), 'NIC-driverVersion': tr('NIC-Treiber', 'NIC driver') };
+          var got = Object.keys(used).map(function(k){ return lbl[k]; });
+          var miss = ['biosVersion', 'bmcVersion'].filter(function(k){ return !used[k]; }).map(function(k){ return lbl[k]; });
+          var info = tr(' (geprüft: ', ' (checked: ') + got.join(', ') + (miss.length ? '; ' + miss.join('/') + tr(' nicht verfügbar', ' not available') : '') + ')';
+          return { status: diffs.length ? 'warn' : 'ok', value: (diffs.length ? diffs.join('; ') : tr('einheitlich', 'uniform')) + info };
+        })()
+
+  - id: sw.gpu.driver
+    scope: cluster
+    severity: low
+    title: { de: "GPU-Treiberversion", en: "GPU driver version" }
+    expected: { de: "Einheitliche GPU-Treiberversion auf allen GPU-Hosts", en: "Uniform GPU driver version on all GPU hosts" }
+    description:
+      de: "Es wurde festgestellt, dass auf den Hosts mit GPU unterschiedliche Treiberversionen installiert sind. Das kann zu Inkompatibilitäten mit Gast-Treibern und zu Einschränkungen bei der VM-Migration führen."
+      en: "Different driver versions are installed on the GPU hosts. This can cause incompatibilities with guest drivers and restrictions on VM migration."
+    recommendation:
+      de: ["GPU-Host-Treiber über LCM bzw. den Hersteller auf denselben Stand bringen.", "Kompatibilität mit den Gast-Treibern prüfen."]
+      en: ["Bring the GPU host drivers to the same level via LCM or the vendor.", "Check compatibility with the guest drivers."]
+    sources: ["v1 hosts gpuDriverVersion"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var g = c.hosts.filter(function(h){ return h.gpuDriver; });
+          if (!g.length) return { status: 'na', value: tr('keine GPUs', 'no GPUs') };
+          var v = uniq(g.map(function(h){ return h.gpuDriver; }));
+          return { status: v.length > 1 ? 'warn' : 'ok', value: v.join(' / ') };
+        })()
+
+  - id: sw.upgrade.in-progress
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Upgrade läuft", en: "Upgrade in progress" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob zum Zeitpunkt der Erfassung ein Upgrade auf dem Cluster läuft. Während eines Upgrades können einzelne Prüfungen (z. B. Resilienz, Node-Status) vorübergehend abweichende Werte liefern."
+      en: "Shows whether an upgrade was running on the cluster at the time of collection. During an upgrade some checks (e.g. resilience, node status) may temporarily report deviating values."
+    recommendation:
+      de: ["Bei laufendem Upgrade den Health Check nach Abschluss wiederholen."]
+      en: ["If an upgrade is running, repeat the health check after it completes."]
+    sources: ["v4:clustermgmt clusters.upgradeStatus"]
+    eval:
+      type: value
+      value: "c.upgradeInProgress"
+      display: "c.upgradeInProgress ? tr('Upgrade läuft', 'upgrade in progress') : tr('kein Upgrade', 'no upgrade')"
+
+  - id: sw.aos.eol
+    scope: cluster
+    severity: high
+    legacy: ["EOL-Check"]
+    title: { de: "AOS-Wartungs- und Support-Ende (EOM/EOSL)", en: "AOS end of maintenance / support life (EOM/EOSL)" }
+    expected: { de: "Version mit aktiver Wartung (EOM nicht erreicht)", en: "Version with active maintenance (EOM not reached)" }
+    description:
+      de: "Nach dem Wartungsende (End of Maintenance) liefert Nutanix für eine AOS-Version keine Patches mehr, nach dem Support-Ende (End of Support Life) gibt es keinen Herstellersupport. Grundlage ist die EOL-Liste aus dem Nutanix-Support-Portal."
+      en: "After the end of maintenance Nutanix no longer ships patches for an AOS version; after the end of support life there is no vendor support. Based on the EOL list from the Nutanix support portal."
+    recommendation:
+      de: ["Upgrade auf eine AOS-Version mit aktiver Wartung planen.", "Innerhalb der Release-Linie auf die neueste Patch-Version aktualisieren.", "Support-Enden im Wartungsplan berücksichtigen."]
+      en: ["Plan an upgrade to an AOS version with active maintenance.", "Update to the latest patch release within the release line.", "Take support end dates into account in the maintenance plan."]
+    references: ["https://portal.nutanix.com/page/documents/eol/list?type=aos"]
+    sources: ["Nutanix portal EOL list: AOS", "v4:clustermgmt clusters.config.buildInfo"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!c.aosVersion) return { status: 'unknown', reason: tr('AOS-Version unbekannt', 'AOS version unknown') };
+          if (!lcLoaded('aos')) return { status: 'unknown', reason: tr('EOL-Liste AOS nicht geladen (Einstellungen → Referenzdaten)', 'EOL list for AOS not loaded (Settings → Reference data)') };
+          var e = lcRelease('aos', c.aosVersion);
+          if (!e) return { status: 'unknown', reason: 'AOS ' + c.aosVersion + tr(' nicht in der EOL-Liste', ' not in the EOL list') };
+          var r = lcRate(e);
+          var latest = (e.latest && verCmp(c.aosVersion, e.latest) < 0) ? tr('; neueste Version der Linie: ', '; latest version of the line: ') + e.latest : '';
+          return { status: r.status, value: 'AOS ' + c.aosVersion + ': ' + r.text + latest };
+        })()
+

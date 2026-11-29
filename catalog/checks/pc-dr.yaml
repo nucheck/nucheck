@@ -1,0 +1,168 @@
+# Prism Central – Disaster Recovery der Management-Ebene (PC-Scope).
+
+category: pc-dr
+checks:
+  - id: pc.dr.backup-target
+    scope: pc
+    severity: critical
+    legacy: ["PC DR"]
+    title: { de: "PC-Backup-Ziel", en: "PC backup target" }
+    expected: { de: "Mindestens ein Backup-Ziel konfiguriert", en: "At least one backup target configured" }
+    description:
+      de: "Für Prism Central ist die PC-Disaster-Recovery-Funktion nicht konfiguriert, es existiert kein Backup-Ziel. Im Ausfallfall kann die Wiederherstellung der zentralen Management-Plattform verzögert oder nicht gewährleistet sein."
+      en: "The PC disaster recovery function is not configured for Prism Central; no backup target exists. In case of failure the recovery of the central management platform may be delayed or not guaranteed."
+    recommendation:
+      de: ["Prism Central Disaster Recovery implementieren.", "Replikation und Wiederherstellung regelmäßig testen.", "Wiederanlaufverfahren dokumentieren.", "DR-Konfiguration regelmäßig überprüfen."]
+      en: ["Implement Prism Central disaster recovery.", "Test replication and restore regularly.", "Document the recovery procedure.", "Review the DR configuration regularly."]
+    sources: ["v4:prism backup-targets"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var t = pc && pc.backup ? pc.backup.targets : null;
+          if (t === null || t === undefined) return { status: 'unknown', reason: tr('keine Backup-Daten', 'no backup data') };
+          if (!t.length) return { status: 'crit', value: tr('kein Backup-Ziel konfiguriert', 'no backup target configured') };
+          var names = t.map(function(x){ return x.name; });
+          var host = facts.clusters.filter(function(cl){ return cl.vms && cl.vms.some(function(v){ return v.vmType === 'kPCVM'; }); }).map(function(cl){ return cl.name; });
+          var v = t.length + (t.length === 1 ? tr(' Backup-Ziel: ', ' backup target: ') : tr(' Backup-Ziele: ', ' backup targets: ')) + names.join(', ');
+          if (names.every(function(n){ return host.indexOf(n) >= 0; })) return { status: 'info', value: v + tr(' – nur das Cluster, auf dem Prism Central selbst läuft; ein Verlust dieses Clusters trifft auch das Backup', ' – only the cluster Prism Central itself runs on; losing that cluster also loses the backup') };
+          return { status: 'ok', value: v };
+        })()
+
+  - id: pc.dr.backup-paused
+    scope: pc
+    severity: high
+    title: { de: "PC-Backup pausiert", en: "PC backup paused" }
+    expected: { de: "Kein Backup-Ziel pausiert", en: "No backup target paused" }
+    description:
+      de: "Mindestens ein Backup-Ziel von Prism Central ist pausiert. Es werden keine aktuellen Sicherungen der Management-Ebene erstellt."
+      en: "At least one Prism Central backup target is paused. No current backups of the management plane are created."
+    recommendation:
+      de: ["Grund der Pausierung klären und Backup fortsetzen."]
+      en: ["Clarify why the backup was paused and resume it."]
+    sources: ["v4:prism backup-targets isBackupPaused"]
+    eval:
+      type: entities
+      source: "pc.backup.targets"
+      match: "x.paused === true"
+      label: "x.name"
+    params: { on_match: crit }
+
+  - id: pc.dr.backup-sync
+    scope: pc
+    severity: high
+    title: { de: "PC-Backup Synchronisation", en: "PC backup synchronisation" }
+    expected: { de: "Letzte Synchronisation nicht älter als 1 Tag", en: "Last sync not older than 1 day" }
+    description:
+      de: "Die letzte Synchronisation zu mindestens einem PC-Backup-Ziel liegt länger als einen Tag zurück oder ist unbekannt. Bei einem Ausfall wäre der Wiederherstellungsstand veraltet."
+      en: "The last synchronisation to at least one PC backup target is older than one day or unknown. In case of failure the restorable state would be outdated."
+    recommendation:
+      de: ["Konnektivität zum Backup-Ziel prüfen.", "Fehlermeldungen der Replikation analysieren.", "Synchronisation manuell anstoßen."]
+      en: ["Check connectivity to the backup target.", "Analyse replication error messages.", "Trigger a manual synchronisation."]
+    sources: ["v4:prism backup-targets lastSyncTime"]
+    eval:
+      type: entities
+      source: "pc.backup.targets"
+      match: "!x.lastSync || daysSince(x.lastSync) > p.x_max_days"
+      display: "(function(){ var l = pc.backup.targets; var n = l.filter(function(x){ return !x.lastSync || daysSince(x.lastSync) > p.x_max_days; }).length, old = null, never = false; l.forEach(function(x){ if (!x.lastSync) never = true; else if (old === null || x.lastSync < old) old = x.lastSync; }); return n + tr(' von ', ' of ') + l.length + (never ? tr(' (mindestens ein Ziel nie synchronisiert)', ' (at least one target never synchronised)') : (old ? tr(' (älteste Synchronisation ', ' (oldest synchronisation ') + ageAgo(old) + ')' : '')); })()"
+      label: "x.name + ' (' + (x.lastSync ? tr('vor ', '') + daysSince(x.lastSync) + tr(' Tagen', ' days ago') : tr('nie', 'never')) + ')'"
+    params: { on_match: warn, x_max_days: 1 }
+
+  - id: pc.dr.orphan-categories
+    scope: pc
+    severity: low
+    title: { de: "DR-Kategorien ohne VMs", en: "DR categories without VMs" }
+    expected: { de: "Jede Kategorie in Policies und Recovery Plans ist mindestens einer VM zugeordnet", en: "Every category used in policies and recovery plans is assigned to at least one VM" }
+    description:
+      de: "Protection Policies oder Recovery Plans verweisen auf Kategorien, denen keine VM zugeordnet ist. Häufige Ursache sind Tippfehler, umbenannte Kategorien oder vergessene Zuordnungen – die betroffenen VMs sind dann unbemerkt nicht geschützt bzw. nicht im Failover enthalten."
+      en: "Protection policies or recovery plans reference categories that are not assigned to any VM. Typical causes are typos, renamed categories or forgotten assignments – the intended VMs are then silently unprotected or missing from the failover."
+    recommendation:
+      de: ["Kategorie-Zuordnung der vorgesehenen VMs prüfen und korrigieren.", "Nicht mehr benötigte Kategorien aus Policies und Recovery Plans entfernen."]
+      en: ["Check and correct the category assignment of the intended VMs.", "Remove categories that are no longer needed from policies and recovery plans."]
+    sources: ["v4:datapolicies protection-policies/recovery-plans", "v4:vmm categories"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var dp = pc.dataProtection;
+          if (!dp || !dp.policies) return { status: 'unknown', reason: tr('keine Policy-Daten', 'no policy data') };
+          // bevorzugt: PC-weite VM-Anzahl je Kategorie (unabhängig von den ausgewählten Clustern)
+          var used = {}, haveVms = false;
+          facts.clusters.forEach(function(cl){ if (cl.vms) { haveVms = true; cl.vms.forEach(function(v){ (v.categoryIds || []).forEach(function(c){ used[c] = true; }); }); } });
+          var unused = function(o, i, c){ if (o.categoryVmCounts) return !(o.categoryVmCounts[i] > 0); return !used[c]; };
+          var anyCounts = dp.policies.some(function(p){ return !!p.categoryVmCounts; });
+          if (!haveVms && !anyCounts) return { status: 'unknown', reason: tr('keine VM-Daten', 'no VM data') };
+          var orphan = [];
+          dp.policies.forEach(function(p){ (p.categoryIds || []).forEach(function(c, i){ if (unused(p, i, c)) orphan.push('Policy ' + p.name + ': ' + ((p.categories || [])[i] || c)); }); });
+          (dp.recoveryPlans || []).forEach(function(rp){ (rp.categoryIds || []).forEach(function(c, i){ if (unused(rp, i, c)) orphan.push('Plan ' + rp.name + ': ' + ((rp.categories || [])[i] || c)); }); });
+          return { status: orphan.length ? 'warn' : 'ok', value: orphan.length ? join(orphan, 5) : tr('alle Kategorien zugeordnet', 'all categories assigned') };
+        })()
+
+  - id: pc.dr.failover-mode
+    scope: pc
+    severity: low
+    info: true
+    title: { de: "Failover-Modus der Recovery Plans", en: "Failover mode of the recovery plans" }
+    expected: { de: "Failover-Modus je Recovery Plan bewusst gewählt und dokumentiert", en: "Failover mode per recovery plan chosen deliberately and documented" }
+    description:
+      de: "Recovery Plans werden entweder manuell ausgelöst oder – mit konfiguriertem Witness – bei Ausfall des primären Standorts automatisch. Ein Witness ist nur für den automatischen Failover nötig, unabhängig von der Replikationsart (Sync/Metro, NearSync, Async). Die Übersicht dient der Dokumentation; ein manueller Failover ist kein Mangel."
+      en: "Recovery plans are either triggered manually or – with a configured witness – automatically when the primary site fails. A witness is only required for automatic failover, regardless of the replication type (sync/Metro, NearSync, async). The overview is for documentation; a manual failover is not a deficiency."
+    recommendation:
+      de: ["Failover-Modus je Anwendung mit dem Kunden abstimmen und im Betriebshandbuch festhalten.", "Bei automatischem Failover: Witness-Erreichbarkeit von beiden Standorten sicherstellen und Timeout bewusst wählen.", "Bei manuellem Failover: Ablauf und Verantwortliche für die Auslösung dokumentieren und regelmäßig testen."]
+      en: ["Agree the failover mode per application with the customer and record it in the operations manual.", "For automatic failover: ensure the witness is reachable from both sites and choose the timeout deliberately.", "For manual failover: document the procedure and who triggers it, and test it regularly."]
+    sources: ["v3 recovery_plans witness_configuration_list"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var dp = pc.dataProtection;
+          if (!dp || !dp.recoveryPlans) return { status: 'unknown', reason: tr('keine Recovery-Plan-Daten', 'no recovery plan data') };
+          if (!dp.recoveryPlans.length) return { status: 'na', reason: tr('keine Recovery Plans', 'no recovery plans') };
+          var auto = [], manual = [];
+          dp.recoveryPlans.forEach(function(p){
+            if (p.witness && p.witness.configured) auto.push(p.name + (p.witness.timeoutSecs ? ' (Witness, ' + p.witness.timeoutSecs + ' s)' : ' (Witness)'));
+            else manual.push(p.name);
+          });
+          var v = [];
+          if (auto.length) v.push(tr('automatisch: ', 'automatic: ') + join(auto, 5));
+          if (manual.length) v.push(tr('manuell: ', 'manual: ') + join(manual, 5));
+          return { status: 'info', value: v.join('; ') };
+        })()
+
+  - id: pc.dr.plan-network-mapping
+    scope: pc
+    severity: medium
+    title: { de: "Recovery Plans ohne Netzwerk-Mapping", en: "Recovery plans without network mapping" }
+    expected: { de: "Jeder Recovery Plan hat Netzwerk-Mappings für Failover und Test", en: "Every recovery plan has network mappings for failover and test" }
+    description:
+      de: "Mindestens ein Recovery Plan hat keine Netzwerk-Mappings. Beim Failover werden die VMs am Recovery-Standort dann ohne passende Netzwerkanbindung gestartet."
+      en: "At least one recovery plan has no network mappings. On failover the VMs are started at the recovery site without matching network connectivity."
+    recommendation:
+      de: ["Netzwerk-Mappings für Failover und Test-Failover je Recovery Plan definieren.", "Test-Netzwerke vom Produktionsnetz isolieren."]
+      en: ["Define network mappings for failover and test failover in each recovery plan.", "Isolate test networks from the production network."]
+    sources: ["v4:datapolicies recovery-plans/network-mappings"]
+    eval:
+      type: entities
+      source: "pc.dataProtection.recoveryPlans.filter(function(p){ return p.networkMappings !== undefined; })"
+      match: "x.networkMappings === 0"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: pc.dr.local-retention-only
+    scope: pc
+    severity: high
+    title: { de: "Nur lokale Retention (keine Remote-Kopie)", en: "Local retention only (no remote copy)" }
+    expected: { de: "Alle Policies mit Remote-Replikation", en: "All policies with remote replication" }
+    description:
+      de: "Protection Policies sichern ausschließlich lokal. Bei Ausfall des Clusters oder Standorts gehen auch die Recovery Points verloren."
+      en: "Protection policies only protect locally. If the cluster or site fails, the recovery points are lost as well."
+    recommendation:
+      de: ["Replikation auf ein Remote-Cluster oder Cloud-Ziel ergänzen.", "Retention lokal und remote passend zur Anforderung festlegen."]
+      en: ["Add replication to a remote cluster or cloud target.", "Set local and remote retention according to requirements."]
+    sources: ["v4:datapolicies protection-policies"]
+    eval:
+      type: entities
+      source: "pc.dataProtection.policies"
+      match: "x.hasRemote === false"
+      label: "(function(){ var n = x.categoryVmCounts ? x.categoryVmCounts.reduce(function(a, b){ return a + b; }, 0) : null; return x.name + ' (' + (n !== null ? n + (n === 1 ? ' VM, ' : ' VMs, ') : '') + tr('Retention lokal: ', 'local retention: ') + x.retentionLocal + ')'; })()"
+    params: { on_match: warn }

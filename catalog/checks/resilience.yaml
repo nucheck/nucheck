@@ -1,0 +1,337 @@
+# Resilienz & Verfügbarkeit (Cluster). Format siehe network.yaml.
+
+category: resilience
+checks:
+  - id: res.ft.current-vs-desired
+    scope: cluster
+    severity: critical
+    legacy: ["Resiliency Status"]
+    title: { de: "Fault Tolerance (aktuell vs. Soll)", en: "Fault tolerance (current vs. desired)" }
+    expected: { de: "Aktuelle FT entspricht der gewünschten FT", en: "Current FT equals desired FT" }
+    description:
+      de: "Der Resiliency Status zeigt an, ob die konfigurierte Datenredundanz vollständig gewährleistet ist. Es wurde festgestellt, dass die aktuelle Fault Tolerance unter dem Sollwert liegt. Dadurch besteht bei weiteren Hardwareausfällen ein erhöhtes Risiko für Datenverlust oder Ausfall."
+      en: "The resiliency status shows whether the configured data redundancy is fully guaranteed. The current fault tolerance was found to be below the desired value. A further hardware failure therefore carries an increased risk of data loss or outage."
+    recommendation:
+      de: ["Ursache für die eingeschränkte Resilienz identifizieren.", "Rebuild- oder Reparaturprozesse vollständig abschließen lassen.", "Hardwarefehler zeitnah beheben.", "Keine weiteren Wartungsarbeiten durchführen, bis die FT wiederhergestellt ist."]
+      en: ["Identify the cause of the reduced resilience.", "Let rebuild or repair processes complete.", "Fix hardware faults promptly.", "Do not start further maintenance until FT is restored."]
+    sources: ["v4:clustermgmt clusters.faultToleranceState", "v2 cluster/domain_fault_tolerance_status"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (c.ft.current === null || c.ft.current === undefined || c.ft.desired === null || c.ft.desired === undefined) return { status: 'unknown', reason: tr('keine FT-Daten', 'no FT data') };
+          return { status: c.ft.current < c.ft.desired ? 'crit' : 'ok', value: tr('aktuell ', 'current ') + c.ft.current + tr(', Soll ', ', desired ') + c.ft.desired };
+        })()
+
+  - id: res.ft.components
+    scope: cluster
+    severity: high
+    title: { de: "Fault Tolerance je Komponente", en: "Fault tolerance per component" }
+    expected: { de: "Alle Komponenten tolerieren die gewünschte Anzahl Ausfälle", en: "All components tolerate the desired number of failures" }
+    description:
+      de: "Es wurde festgestellt, dass mindestens eine Cluster-Komponente (z. B. Metadata, Oplog, Extent Groups, Zookeeper) weniger Ausfälle toleriert als konfiguriert. Dadurch ist die Ausfallsicherheit des Clusters trotz scheinbar gesundem Gesamtstatus eingeschränkt."
+      en: "At least one cluster component (e.g. metadata, oplog, extent groups, Zookeeper) tolerates fewer failures than configured. Fault tolerance is therefore reduced even if the overall status looks healthy."
+    recommendation:
+      de: ["Betroffene Komponenten und die zugrunde liegende Ursache identifizieren (z. B. Node, Disk, Rack-/Block-Zuordnung).", "NCC-Checks zur Fault Tolerance ausführen.", "Fehlerzustand beheben und Rebuild abwarten."]
+      en: ["Identify the affected components and the root cause (e.g. node, disk, rack/block assignment).", "Run the NCC fault tolerance checks.", "Fix the fault and wait for the rebuild."]
+    sources: ["v2 cluster/domain_fault_tolerance_status"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (c.ft.components === null || c.ft.components === undefined || c.ft.desired === null || c.ft.desired === undefined) return { status: 'unknown', reason: tr('keine FT-Komponenten-Daten', 'no FT component data') };
+          var bad = c.ft.components.filter(function(k){ return k.failuresTolerable < c.ft.desired; });
+          return { status: bad.length ? 'crit' : 'ok', value: bad.length ? bad.map(function(k){ return k.type + ' (' + k.domain + ': ' + k.failuresTolerable + ')'; }).join(', ') : tr('alle Komponenten ok', 'all components ok') };
+        })()
+
+  - id: res.ft.under-replicated
+    scope: cluster
+    severity: critical
+    title: { de: "Unterreplizierte Daten", en: "Under-replicated data" }
+    expected: { de: "0 Bytes unterreplizierte Daten, 0 nicht fehlertolerante Einträge", en: "0 bytes under-replicated, 0 non-fault-tolerant entries" }
+    description:
+      de: "Es wurde festgestellt, dass Daten oder Metadaten-Einträge aktuell nicht in der konfigurierten Redundanz vorliegen. Fällt jetzt eine weitere Komponente aus, droht Datenverlust bzw. Nichtverfügbarkeit der betroffenen Daten."
+      en: "Data or metadata entries are currently not stored with the configured redundancy. A further component failure now risks data loss or unavailability of the affected data."
+    recommendation:
+      de: ["Laufende Rebuild-Prozesse abwarten und den Fortschritt überwachen.", "Ursache (Node-/Disk-Ausfall, Wartung) klären und beheben.", "Bis zum Abschluss keine weiteren Wartungsmaßnahmen durchführen."]
+      en: ["Wait for running rebuilds and monitor progress.", "Clarify and fix the cause (node/disk failure, maintenance).", "Do not perform further maintenance until completed."]
+    sources: ["v2 cluster stats cluster_under_replicated_data_bytes, cluster_non_fault_tolerant_entries"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var u = c.ft.underReplicatedBytes, n = c.ft.nonFaultTolerantEntries;
+          if (u === null || u === undefined || n === null || n === undefined) return { status: 'unknown', reason: tr('keine Replikationsdaten', 'no replication data') };
+          return { status: (u > 0 || n > 0) ? 'crit' : 'ok', value: bytes(u) + ' / ' + n + tr(' Einträge', ' entries') };
+        })()
+
+  - id: res.ft.domain-awareness
+    scope: cluster
+    severity: low
+    title: { de: "Domain-Awareness", en: "Domain awareness" }
+    expected: { de: "Soll-Stufe je Umgebung festlegen (nur Information, solange keine Soll-Stufe gesetzt ist)", en: "Define the target level per environment (information only while no target level is set)" }
+    description:
+      de: "Es wurde festgestellt, dass die Domain-Awareness auf Node-Ebene konfiguriert ist, obwohl das Cluster aus mehreren Blöcken besteht. Mit Block-Awareness könnte der Ausfall eines kompletten Blocks toleriert werden."
+      en: "Domain awareness is configured at node level although the cluster spans multiple blocks. With block awareness the failure of a complete block could be tolerated."
+    recommendation:
+      de: ["Block-Awareness prüfen und bei geeigneter Topologie (mindestens 3 Blöcke bei RF2) aktivieren.", "Gleichmäßige Verteilung der Nodes auf die Blöcke sicherstellen."]
+      en: ["Review block awareness and enable it where the topology fits (at least 3 blocks for RF2).", "Distribute nodes evenly across blocks."]
+    sources: ["v4:clustermgmt clusters.faultToleranceState.domainAwarenessLevel", "v4:clustermgmt hosts.blockSerial"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!c.ft.domainAwareness) return { status: 'unknown', reason: tr('keine Domain-Awareness-Daten', 'no domain awareness data') };
+          var order = ['DISK', 'NODE', 'BLOCK', 'RACK', 'DATACENTER'], cur = c.ft.domainAwareness;
+          var blocks = c.hosts ? uniq(c.hosts.filter(function(h){ return h.blockSerial; }).map(function(h){ return h.blockSerial; })).length : null;
+          var nn = c.numNodes || (c.hosts || []).length;
+          var topo = cur + (blocks !== null ? ' (' + blocks + (blocks === 1 ? ' Block' : tr(' Blöcke', ' blocks')) + ', ' + nn + (nn === 1 ? tr(' Node', ' node') : tr(' Nodes', ' nodes')) + ')' : '');
+          var canBlock = blocks !== null && blocks >= 3 && order.indexOf(cur) >= 0 && order.indexOf(cur) < order.indexOf('BLOCK');
+          // Ob Block-/Rack-Awareness sinnvoll ist, hängt von der Aufstellung ab (Racks, Räume, Brandabschnitte) –
+          // ohne vorgegebene Soll-Stufe (Parameter x_expected, per Override je Kunde/Umgebung/Cluster) nur Information.
+          if (!p.x_expected) return { status: 'info', value: topo + tr(' – Soll-Stufe nicht definiert (Override x_expected: BLOCK, RACK)', ' – target level not defined (override x_expected: BLOCK, RACK)') + (canBlock ? tr('; Block-Awareness wäre möglich (', '; block awareness would be possible (') + blocks + tr(' Blöcke)', ' blocks)') : '') };
+          var ci = order.indexOf(cur), ei = order.indexOf(String(p.x_expected).toUpperCase());
+          if (ci < 0 || ei < 0) return { status: 'unknown', reason: tr('unbekannte Stufe: ', 'unknown level: ') + cur + ' / ' + p.x_expected };
+          return { status: ci >= ei ? 'ok' : 'warn', value: topo + tr(', Soll: ', ', target: ') + String(p.x_expected).toUpperCase() };
+        })()
+    params: { x_expected: "" }
+  - id: res.ha.reservation
+    scope: cluster
+    severity: medium
+    legacy: ["HA Status"]
+    title: { de: "HA-Reservierung", en: "HA reservation" }
+    expected: { de: "HA aktiv mit Reservierung für Host-Ausfall", en: "HA enabled with reservation for a host failure" }
+    description:
+      de: "Die Hochverfügbarkeit (HA) stellt sicher, dass virtuelle Maschinen bei einem Host-Ausfall automatisch auf verbleibenden Hosts gestartet werden können. Es wurde festgestellt, dass HA nach „Best Effort“ konfiguriert ist oder keine Ressourcen für einen HA-Failover reserviert sind."
+      en: "High availability (HA) ensures that virtual machines are restarted automatically on the remaining hosts after a host failure. HA was found to be configured as best effort, or no resources are reserved for an HA failover."
+    recommendation:
+      de: ["HA aktivieren.", "Ausreichende Ressourcen für einen Host-Ausfall reservieren.", "HA-Konfiguration regelmäßig überprüfen."]
+      en: ["Enable HA.", "Reserve sufficient resources for a host failure.", "Review the HA configuration regularly."]
+    sources: ["v2 ha"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: keine N+1-Reserve möglich", en: "single-node cluster: no N+1 reserve possible" }
+      type: status
+      status: >-
+        (function(){
+          if (!c.ha || !c.ha.reservationType) return { status: 'unknown', reason: tr('keine HA-Daten', 'no HA data') };
+          var none = /^no/i.test(String(c.ha.reservationType)) || c.ha.failoverEnabled === false;
+          return { status: none ? 'warn' : 'ok', value: haText(c.ha.reservationType) + (c.ha.state ? ' / ' + haText(c.ha.state) : '') + (c.ha.failoverEnabled === false ? tr(' (Failover aus)', ' (failover off)') : '') };
+        })()
+
+  - id: res.maintenance-resiliency
+    scope: cluster
+    severity: medium
+    legacy: ["Maintenance Resiliency"]
+    title: { de: "Wartungs-Resilienz (Smart Rebuild)", en: "Maintenance resiliency (Smart Rebuild)" }
+    expected: { de: "Smart Rebuild aktiviert", en: "Smart Rebuild enabled" }
+    description:
+      de: "Mit Smart Rebuild unterscheidet das Cluster geplante Wartung von ungeplanten Ausfällen und startet bei Wartung keinen unnötigen Rebuild. Ist die Einstellung nicht auf „Smart“ gesetzt, können Wartungsarbeiten unnötige Storage-Last und längere Wartungsfenster verursachen."
+      en: "With Smart Rebuild the cluster distinguishes planned maintenance from unplanned failures and does not start an unnecessary rebuild during maintenance. If the setting is not “Smart”, maintenance can cause unnecessary storage load and longer maintenance windows."
+    recommendation:
+      de: ["Maintenance Resiliency auf „Smart Rebuild“ stellen.", "Wartungsprozesse gemäß Nutanix Best Practices durchführen."]
+      en: ["Set maintenance resiliency to “Smart Rebuild”.", "Perform maintenance according to Nutanix best practices."]
+    sources: ["v2.0 cluster: cluster_resiliency_preference.current_resiliency_preference"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: keine N+1-Reserve möglich", en: "single-node cluster: no N+1 reserve possible" }
+      type: status
+      status: >-
+        (function(){
+          var pref = c.resiliencyPreference;
+          if (!pref) return { status: 'unknown', reason: tr('Einstellung wird von dieser AOS-Version nicht geliefert', 'setting is not provided by this AOS version') };
+          return { status: /^smart$/i.test(String(pref)) ? 'ok' : 'warn', value: pref };
+        })()
+
+  - id: res.rebuild.reservation
+    scope: cluster
+    severity: medium
+    title: { de: "Rebuild Capacity Reservation", en: "Rebuild capacity reservation" }
+    expected: { de: "Rebuild-Kapazität reserviert (ab AOS 7.x optional)", en: "Rebuild capacity reserved (optional as of AOS 7.x)" }
+    description:
+      de: "„Reserve Rebuild Capacity“ hält Speicherkapazität für den Rebuild nach einem Node-Ausfall dauerhaft frei. Ab AOS 7.x ist die Einstellung neben Smart Rebuild optional; ob die Kapazität für einen Rebuild tatsächlich reicht, prüft der Check „Rebuild-Kapazität“. Auf älteren AOS-Versionen ohne Smart Rebuild gilt eine deaktivierte Reservierung als Mangel."
+      en: "“Reserve Rebuild Capacity” permanently keeps storage capacity free for a rebuild after a node failure. As of AOS 7.x the setting is optional next to Smart Rebuild; whether the capacity actually suffices for a rebuild is checked by the “Rebuild capacity” check. On older AOS versions without Smart Rebuild a disabled reservation is a finding."
+    recommendation:
+      de: ["Auf AOS vor 7.x „Reserve Rebuild Capacity“ aktivieren.", "Ab AOS 7.x Smart Rebuild und den Check „Rebuild-Kapazität“ beachten."]
+      en: ["On AOS before 7.x enable “Reserve Rebuild Capacity”.", "As of AOS 7.x rely on Smart Rebuild and the “Rebuild capacity” check."]
+    sources: ["v2.0 cluster: enable_rebuild_reservation"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: keine N+1-Reserve möglich", en: "single-node cluster: no N+1 reserve possible" }
+      type: status
+      status: >-
+        (function(){
+          if (typeof c.rebuildReservation !== 'boolean') return { status: 'unknown', reason: tr('keine Daten zur Rebuild-Reservierung', 'no data on the rebuild reservation') };
+          var v = c.rebuildReservation ? tr('aktiviert', 'enabled') : tr('deaktiviert', 'disabled');
+          // ab AOS 7.x (Resilienz-Einstellung vorhanden) ist die Reservierung optional → nur Information
+          if (c.resiliencyPreference) return { status: 'info', value: v };
+          return { status: c.rebuildReservation ? 'ok' : 'warn', value: v };
+        })()
+
+  - id: res.rebuild.capacity
+    scope: cluster
+    severity: high
+    title: { de: "Rebuild-Kapazität", en: "Rebuild capacity" }
+    expected: { de: "Belegter Speicher unterhalb der Rebuild-Kapazität", en: "Used storage below the rebuild capacity" }
+    description:
+      de: "Es wurde festgestellt, dass die Speichernutzung die Kapazität überschreitet, die nach dem Ausfall eines Nodes für einen vollständigen Rebuild zur Verfügung steht. Bei einem Node-Ausfall kann die Datenredundanz dann nicht wiederhergestellt werden."
+      en: "Storage usage exceeds the capacity available for a complete rebuild after the failure of one node. After a node failure data redundancy cannot be restored."
+    recommendation:
+      de: ["Kapazität erweitern oder Daten bereinigen, bis die Nutzung unter der Rebuild-Kapazität liegt.", "Snapshot- und Replikationsrichtlinien prüfen.", "Kapazitätsplanung mit N+1-Betrachtung durchführen."]
+      en: ["Add capacity or clean up data until usage is below the rebuild capacity.", "Review snapshot and replication policies.", "Plan capacity with an N+1 view."]
+    sources: ["v4 disks (capacity per host)", "v4 stats storageUsageBytes"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: kein Rebuild auf andere Nodes möglich", en: "single-node cluster: no rebuild onto other nodes possible" }
+      type: status
+      status: >-
+        (function(){
+          var u = c.capacity.storageUsedBytes;
+          if (!c.disks || !c.disks.length || u === null || u === undefined) return { status: 'unknown', reason: tr('keine Disk- oder Nutzungsdaten', 'no disk or usage data') };
+          var perHost = {}, total = 0;
+          c.disks.forEach(function(d){ if (!d.sizeBytes) return; perHost[d.host] = (perHost[d.host] || 0) + d.sizeBytes; total += d.sizeBytes; });
+          var hosts = Object.keys(perHost); if (hosts.length < 2) return { status: 'na', reason: tr('nur ein Host mit Disks', 'only one host with disks') };
+          var largest = Math.max.apply(null, hosts.map(function(h){ return perHost[h]; }));
+          var after = total - largest, r = pct(u, after);
+          // belegter physischer Speicher muss nach Ausfall des größten Nodes noch Platz haben (Rebuild der fehlenden Kopien)
+          return { status: r > p.x_crit_pct ? 'crit' : r > p.x_warn_pct ? 'warn' : 'ok', value: bytes(u) + tr(' belegt von ', ' used of ') + bytes(after) + tr(' nach Ausfall des größten Nodes (', ' after failure of the largest node (') + r + ' %)' };
+        })()
+    params: { x_warn_pct: 80, x_crit_pct: 95 }
+  - id: res.ram.headroom
+    scope: cluster
+    severity: high
+    title: { de: "RAM-Reserve bei Ausfall des größten Nodes", en: "RAM headroom after loss of the largest node" }
+    expected: { de: "Genutzter RAM passt auch nach Ausfall des größten Nodes in das Cluster", en: "Used RAM fits the cluster even after losing the largest node" }
+    description:
+      de: "Es wurde festgestellt, dass bei Ausfall des größten Nodes nicht mehr genügend Arbeitsspeicher zur Verfügung steht, um alle VMs weiterzubetreiben. Im HA-Fall können möglicherweise nicht alle VMs wieder gestartet werden."
+      en: "If the largest node fails, not enough memory remains to run all VMs. In an HA event not all VMs may be restarted."
+    recommendation:
+      de: ["Speicherverbrauch analysieren und nicht benötigte Ressourcen freigeben.", "VMs ggf. verkleinern.", "Kapazitätserweiterung (zusätzlicher Node oder mehr RAM) bewerten."]
+      en: ["Analyse memory consumption and release unneeded resources.", "Right-size VMs where applicable.", "Evaluate a capacity extension (additional node or more RAM)."]
+    sources: ["v4:clustermgmt hosts", "v4 stats"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: keine N+1-Reserve möglich", en: "single-node cluster: no N+1 reserve possible" }
+      type: value
+      value: "c.capacity.memHeadroomAfterLargestNodeBytes"
+      display: "bytes(c.capacity.memHeadroomAfterLargestNodeBytes)"
+    params: { crit_below: 0 }
+
+  - id: res.host.degraded
+    scope: cluster
+    severity: critical
+    title: { de: "Node-Status (degradiert)", en: "Node status (degraded)" }
+    expected: { de: "Alle Nodes im Status normal, keiner degradiert", en: "All nodes normal, none degraded" }
+    description:
+      de: "Es wurde festgestellt, dass mindestens ein Node degradiert oder nicht im Status „normal“ ist. Ein degradierter Node kann die Performance des gesamten Clusters beeinträchtigen und die Resilienz reduzieren."
+      en: "At least one node is degraded or not in state normal. A degraded node can impair the performance of the whole cluster and reduce resilience."
+    recommendation:
+      de: ["Ursache des degradierten Zustands analysieren (Netzwerk, Disk, CPU, Speicher).", "Betroffenen Node reparieren oder kontrolliert aus dem Cluster nehmen.", "Hardware- und NCC-Alerts auswerten."]
+      en: ["Analyse the cause of the degraded state (network, disk, CPU, memory).", "Repair the node or remove it in a controlled way.", "Review hardware and NCC alerts."]
+    sources: ["v4:clustermgmt hosts", "v1 hosts"]
+    eval:
+      type: entities
+      source: "c.hosts"
+      match: "x.isDegraded === true || (x.status && !/^(normal|up)$/i.test(String(x.status)))"
+      label: "x.name + ' (' + (x.isDegraded ? tr('degradiert', 'degraded') : x.status) + ')'"
+    params: { on_match: crit }
+
+  - id: res.host.maintenance-reboot
+    scope: cluster
+    severity: low
+    title: { de: "Maintenance-Modus / Reboot ausstehend", en: "Maintenance mode / reboot pending" }
+    expected: { de: "Kein Host im Maintenance-Modus, kein Reboot ausstehend", en: "No host in maintenance mode, no reboot pending" }
+    description:
+      de: "Es wurde festgestellt, dass sich mindestens ein Host im Maintenance-Modus befindet oder ein Neustart aussteht (z. B. nach einem Update). Hosts im Maintenance-Modus stehen nicht für Workloads und HA zur Verfügung; ein ausstehender Reboot lässt Updates unvollständig."
+      en: "At least one host is in maintenance mode or has a pending reboot (e.g. after an update). Hosts in maintenance mode are unavailable for workloads and HA; a pending reboot leaves updates incomplete."
+    recommendation:
+      de: ["Maintenance-Modus nach Abschluss der Arbeiten beenden.", "Ausstehende Neustarts im nächsten Wartungsfenster durchführen."]
+      en: ["End maintenance mode once the work is finished.", "Perform pending reboots in the next maintenance window."]
+    sources: ["v4:clustermgmt hosts", "v1 hosts rebootPending, hostMaintenanceModeReason"]
+    eval:
+      type: entities
+      source: "c.hosts"
+      match: "x.rebootPending === true || x.maintenance === true || (x.maintenance && /maintenance|entering|active/i.test(String(x.maintenance)))"
+      label: "x.name + (x.rebootPending ? tr(' (Reboot ausstehend)', ' (reboot pending)') : ' (Maintenance' + (x.maintenanceReason ? ': ' + x.maintenanceReason : '') + ')')"
+    params: { on_match: warn }
+
+  - id: res.host.metadata-store
+    scope: cluster
+    severity: high
+    title: { de: "Metadata-Store je Node", en: "Metadata store per node" }
+    expected: { de: "Metadata-Store aller Nodes im Status normal", en: "Metadata store of all nodes in state normal" }
+    description:
+      de: "Es wurde festgestellt, dass der Metadata-Store mindestens eines Nodes nicht im Status „normal“ ist (z. B. aus dem Ring entfernt oder im Aufbau). Dadurch ist die Metadaten-Redundanz eingeschränkt."
+      en: "The metadata store of at least one node is not in state normal (e.g. detached from the ring or being rebuilt). Metadata redundancy is reduced."
+    recommendation:
+      de: ["Status des Metadata-Rings prüfen (nodetool / NCC).", "Ursache des Ausschlusses beheben und Node wieder in den Ring aufnehmen.", "Rebuild abwarten."]
+      en: ["Check the metadata ring status (nodetool / NCC).", "Fix the cause of the detachment and re-add the node to the ring.", "Wait for the rebuild."]
+    sources: ["v1 hosts metadataStoreStatus"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var known = c.hosts.filter(function(h){ return h.metadataStatus; });
+          if (!known.length) return { status: 'unknown', reason: tr('kein Metadata-Status', 'no metadata status') };
+          var bad = known.filter(function(h){ return !/normal/i.test(String(h.metadataStatus)); });
+          return { status: bad.length ? 'crit' : 'ok', value: bad.length ? bad.map(function(h){ return h.name + ' (' + h.metadataStatus + ')'; }).join(', ') : tr('alle normal', 'all normal') };
+        })()
+
+  - id: res.degraded-node-monitoring
+    scope: cluster
+    severity: low
+    title: { de: "Degraded-Node-Monitoring", en: "Degraded node monitoring" }
+    expected: { de: "Aktiviert", en: "Enabled" }
+    description:
+      de: "Es wurde festgestellt, dass das Degraded-Node-Monitoring deaktiviert ist. Ein Node mit eingeschränkter Leistung wird dadurch nicht automatisch erkannt und kann die Cluster-Performance unbemerkt beeinträchtigen."
+      en: "Degraded node monitoring is disabled. A node with impaired performance is therefore not detected automatically and may silently degrade cluster performance."
+    recommendation:
+      de: ["Degraded-Node-Monitoring aktivieren, sofern kein Supportfall dagegen spricht."]
+      en: ["Enable degraded node monitoring unless a support case advises otherwise."]
+    sources: ["v4:clustermgmt clusters.isDegradedNodeMonitoringDisabled"]
+    eval:
+      type: value
+      value: "c.degradedNodeMonitoring"
+    params: { expect: true, else: warn }
+
+  - id: res.vm.not-live-migratable
+    scope: cluster
+    severity: medium
+    title: { de: "VMs nicht live-migrierbar", en: "VMs not live-migratable" }
+    expected: { de: "Alle laufenden VMs live-migrierbar", en: "All running VMs live-migratable" }
+    description:
+      de: "Es wurde festgestellt, dass laufende VMs nicht live-migriert werden können (z. B. wegen CPU-Passthrough, Hard-Pinning oder Memory-Overcommit). Sie blockieren geplante Wartungen und werden bei Updates unterbrochen."
+      en: "Running VMs were found that cannot be live-migrated (e.g. due to CPU passthrough, hard pinning or memory overcommit). They block planned maintenance and are interrupted during updates."
+    recommendation:
+      de: ["Ursache der fehlenden Migrierbarkeit je VM klären.", "Passthrough- und Pinning-Konfigurationen soweit möglich entfernen.", "Für nicht migrierbare VMs ein Wartungskonzept (Shutdown/Restart) festlegen."]
+      en: ["Clarify why each VM is not migratable.", "Remove passthrough and pinning configuration where possible.", "Define a maintenance procedure (shutdown/restart) for VMs that cannot migrate."]
+    sources: ["v2 vms allow_live_migrate", "v4:vmm vms isLiveMigrateCapable"]
+    eval:
+      type: entities
+      source: "c.vms && c.vms.some(function(v){ return v.liveMigratable === true || v.liveMigratable === false; }) ? vmsOn(c) : null"
+      match: "x.liveMigratable === false"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: res.vm.ha-agent
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "VM-HA-Priorität / Agent-VMs", en: "VM HA priority / agent VMs" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die Anzahl der Agent-VMs sowie der VMs mit erhöhter HA-Priorität. Diese werden bei einem Host-Ausfall bevorzugt gestartet bzw. sind an Hosts gebunden."
+      en: "Shows the number of agent VMs and VMs with elevated HA priority. They are restarted preferentially after a host failure or are bound to hosts."
+    recommendation:
+      de: ["HA-Prioritäten kritischer VMs prüfen und dokumentieren."]
+      en: ["Review and document HA priorities of critical VMs."]
+    sources: ["v2 vms ha_priority", "v4:vmm vms"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!c.vms) return { status: 'unknown', reason: tr('keine VM-Liste', 'no VM list') };
+          var a = c.vms.filter(function(v){ return v.isAgentVm; }).length;
+          var h = guestVms(c).filter(function(v){ return v.haPriority !== null && v.haPriority !== undefined && Number(v.haPriority) > 0; }).length;
+          return { status: 'info', value: a + ' Agent-VMs, ' + h + tr(' VMs mit HA-Priorität', ' VMs with HA priority') };
+        })()

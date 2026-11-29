@@ -1,0 +1,5 @@
+# Nutzungshinweis / Notice of use
+
+**Deutsch:** Dieses Repository enthält Dokumentation, Compose-Dateien, Vorlagen und den Prüfkatalog von nucheck. Sie dürfen zum Betrieb der Software verwendet und für den eigenen Bedarf angepasst werden. Die Software selbst (die Container-Images) wird nur in der jeweils angebotenen Form genutzt. Ohne Lizenz sind ein Prism Central und ein Prism Element enthalten, weitere Möglichkeiten beschreibt [docs/lizenz.md](docs/lizenz.md). Alle weiteren Rechte bleiben vorbehalten, insbesondere an Software, Name und Logo.
+
+**English:** This repository contains the documentation, compose files, templates and check catalog of nucheck. They may be used to run the software and adapted for your own needs. The software itself (the container images) is used only in the form offered. Without a license one Prism Central and one Prism Element are included; [docs/en/lizenz.md](docs/en/lizenz.md) describes further options. All other rights are reserved, in particular in the software, the name and the logo.

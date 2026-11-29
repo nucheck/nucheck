@@ -1,0 +1,194 @@
+# Hardware (Cluster). Format siehe network.yaml.
+
+category: hardware
+checks:
+  - id: hw.disk.health
+    scope: cluster
+    severity: critical
+    legacy: ["General Hardware Health"]
+    title: { de: "Disk-Gesundheit", en: "Disk health" }
+    expected: { de: "Keine fehlerhaften, verdächtigen oder in Diagnose befindlichen Disks", en: "No unhealthy, suspect or under-diagnosis disks" }
+    description:
+      de: "Es wurden Hardwarewarnungen oder Hardwarefehler an einer oder mehreren Disks festgestellt (unhealthy, verdächtig, in Diagnose oder Fehler im Log). Diese können die Stabilität, Performance oder Ausfallsicherheit des Clusters beeinträchtigen."
+      en: "Hardware warnings or errors were found on one or more disks (unhealthy, suspected, under diagnosis or errors in the log). These can impair the stability, performance or fault tolerance of the cluster."
+    recommendation:
+      de: ["Vorliegende Hardware-Alerts analysieren.", "Betroffene Disks identifizieren und gemäß Nutanix- bzw. Herstellerempfehlung austauschen.", "Rebuild abwarten und Hardwarestatus erneut validieren."]
+      en: ["Analyse the existing hardware alerts.", "Identify the affected disks and replace them according to Nutanix/vendor guidance.", "Wait for the rebuild and validate the hardware status again."]
+    sources: ["v4:clustermgmt disks isUnhealthy, isSuspectedUnhealthy, isUnderDiagnosis, isErrorFoundInLog"]
+    eval:
+      type: entities
+      source: "c.disks && c.disks.some(function(d){ return d.unhealthy !== null && d.unhealthy !== undefined; }) ? c.disks : null"
+      match: "x.unhealthy === true || x.suspectedUnhealthy === true || x.underDiagnosis === true || x.errorInLog === true"
+      label: "x.host + ' ' + (x.serial || '?') + ' (' + (x.tier || '?') + ', ' + (x.unhealthy ? 'unhealthy' : (x.suspectedUnhealthy ? tr('verdächtig', 'suspect') : (x.underDiagnosis ? tr('in Diagnose', 'under diagnosis') : tr('Fehler im Log', 'errors in log')))) + ')'"
+    params: { on_match: crit }
+
+  - id: hw.disk.offline
+    scope: cluster
+    severity: critical
+    title: { de: "Disks offline / Removal", en: "Disks offline / removal" }
+    expected: { de: "Alle Disks online", en: "All disks online" }
+    description:
+      de: "Es wurde festgestellt, dass mindestens eine Disk offline ist oder sich im Removal-Status befindet. Die Datenredundanz ist eingeschränkt, bis der Rebuild abgeschlossen bzw. die Disk ersetzt ist."
+      en: "At least one disk is offline or being removed. Data redundancy is reduced until the rebuild completes or the disk is replaced."
+    recommendation:
+      de: ["Ursache für den Offline-Status klären (Disk, Slot, Controller).", "Defekte Disks ersetzen.", "Laufende Rebuild-Prozesse überwachen."]
+      en: ["Clarify why the disk is offline (disk, slot, controller).", "Replace defective disks.", "Monitor running rebuilds."]
+    sources: ["v1 disks online, diskStatus", "v4:clustermgmt disks"]
+    eval:
+      type: entities
+      source: "c.disks && c.disks.some(function(d){ return d.online !== null && d.online !== undefined; }) ? c.disks : null"
+      match: "x.online === false || (x.status && /remov|offline|failed/i.test(String(x.status)))"
+      label: "x.host + ' ' + (x.serial || '?') + ' (' + (x.tier || '?') + ', ' + (x.status || 'offline') + ')'"
+    params: { on_match: crit }
+
+  - id: hw.disk.ssd-endurance
+    scope: cluster
+    severity: medium
+    title: { de: "SSD-Endurance", en: "SSD endurance" }
+    expected: { de: "Keine SSDs mit geringer verbleibender Lebensdauer", en: "No SSDs with low remaining endurance" }
+    description:
+      de: "Es wurde festgestellt, dass mindestens eine SSD nur noch eine geringe verbleibende Lebensdauer (Endurance) aufweist. Ein Ausfall ist in absehbarer Zeit wahrscheinlich."
+      en: "At least one SSD has low remaining endurance. A failure is likely in the foreseeable future."
+    recommendation:
+      de: ["Betroffene SSDs geplant austauschen.", "Garantie- und Supportstatus der Hardware prüfen.", "SSD-Wear-Level regelmäßig überwachen."]
+      en: ["Replace the affected SSDs on a planned basis.", "Check warranty and support status of the hardware.", "Monitor SSD wear level regularly."]
+    sources: ["v1 disks ssdLowEndurance"]
+    eval:
+      type: entities
+      source: "c.disks && c.disks.some(function(d){ return d.ssdLowEndurance !== null && d.ssdLowEndurance !== undefined; }) ? c.disks : null"
+      match: "x.ssdLowEndurance === true"
+      label: "x.host + ' ' + (x.serial || '?')"
+    params: { on_match: warn }
+
+  - id: hw.ipmi.configured
+    scope: cluster
+    severity: medium
+    legacy: ["IPMI Connectivity", "IPMI Check"]
+    title: { de: "IPMI/BMC konfiguriert", en: "IPMI/BMC configured" }
+    expected: { de: "IPMI-Adresse für alle Hosts hinterlegt", en: "IPMI address configured for all hosts" }
+    description:
+      de: "Die Erreichbarkeit der BMC/IPMI-Schnittstellen ist für Hardware-Monitoring, Remote Management und automatisierte Lifecycle-Prozesse erforderlich. Es wurde festgestellt, dass für einzelne oder mehrere Hosts keine IPMI-Adresse hinterlegt ist."
+      en: "Reachability of the BMC/IPMI interfaces is required for hardware monitoring, remote management and automated lifecycle processes. No IPMI address is configured for one or more hosts."
+    recommendation:
+      de: ["IPMI-Adressen in Prism hinterlegen.", "Netzwerkverbindung zu den BMC/IPMI-Adressen prüfen.", "DNS- und Routing-Konfiguration validieren.", "Fehlerhafte BMC-Konfigurationen korrigieren bzw. BMC neu starten."]
+      en: ["Configure the IPMI addresses in Prism.", "Check network connectivity to the BMC/IPMI addresses.", "Validate DNS and routing configuration.", "Correct faulty BMC configurations or restart the BMC."]
+    sources: ["v4:clustermgmt hosts.controllerVm / ipmi", "v1 hosts ipmiAddress"]
+    eval:
+      when: "!isCE(c)"
+      when_reason: { de: "Community Edition: keine IPMI/BMC-Schnittstelle", en: "Community Edition: no IPMI/BMC interface" }
+      type: entities
+      source: "c.hosts && c.hosts.some(function(h){ return h.ipmiIp !== null && h.ipmiIp !== undefined; }) ? c.hosts : null"
+      match: "!x.ipmiIp"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: hw.homogeneity
+    scope: cluster
+    severity: low
+    title: { de: "Homogenität der Nodes (CPU/RAM)", en: "Node homogeneity (CPU/RAM)" }
+    expected: { de: "Nodes mit gleichem CPU-Modell und gleicher RAM-Größe", en: "Nodes with the same CPU model and RAM size" }
+    description:
+      de: "Es wurde festgestellt, dass die Nodes des Clusters unterschiedliche CPU-Modelle bzw. Arbeitsspeichergrößen aufweisen. Heterogene Cluster erschweren die Kapazitätsplanung (N+1 richtet sich nach dem größten Node) und können die Live-Migration einschränken."
+      en: "The cluster nodes have different CPU models or memory sizes. Heterogeneous clusters complicate capacity planning (N+1 is based on the largest node) and can restrict live migration."
+    recommendation:
+      de: ["Heterogenität bewusst planen und dokumentieren.", "Bei Erweiterungen möglichst kompatible Hardware wählen.", "N+1-Reserve anhand des größten Nodes berechnen."]
+      en: ["Plan and document heterogeneity deliberately.", "Choose compatible hardware for expansions where possible.", "Calculate the N+1 reserve based on the largest node."]
+    sources: ["v4:clustermgmt hosts cpuModel, memorySizeBytes"]
+    eval:
+      when: "!c.numNodes || c.numNodes > 1"
+      when_reason: { de: "Single-Node-Cluster: nichts zu vergleichen", en: "single-node cluster: nothing to compare" }
+      type: status
+      status: >-
+        (function(){
+          if (!c.hosts) return { status: 'unknown', reason: tr('keine Host-Daten', 'no host data') };
+          var cpus = uniq(c.hosts.filter(function(h){ return h.cpuModel; }).map(function(h){ return h.cpuModel; }));
+          var mems = uniq(c.hosts.filter(function(h){ return h.memoryBytes; }).map(function(h){ return Math.round(h.memoryBytes / 1073741824); }));
+          if (!cpus.length && !mems.length) return { status: 'unknown', reason: tr('keine CPU-/RAM-Daten', 'no CPU/RAM data') };
+          var parts = [];
+          if (cpus.length > 1) parts.push(cpus.length + tr(' CPU-Modelle', ' CPU models'));
+          if (mems.length > 1) parts.push(mems.length + tr(' RAM-Größen', ' RAM sizes'));
+          return { status: parts.length ? 'warn' : 'ok', value: parts.length ? parts.join(', ') : tr('homogen', 'homogeneous') };
+        })()
+
+  - id: hw.host.uptime
+    scope: cluster
+    severity: low
+    title: { de: "Host-Uptime", en: "Host uptime" }
+    expected: { de: "Hosts nicht länger als 180 Tage ohne Neustart", en: "Hosts not running longer than 180 days without reboot" }
+    description:
+      de: "Es wurde festgestellt, dass mindestens ein Host seit mehr als 180 Tagen nicht neu gestartet wurde. Das ist ein Indikator dafür, dass Hypervisor-/Firmware-Updates lange nicht eingespielt wurden."
+      en: "At least one host has not been rebooted for more than 180 days. This indicates that hypervisor/firmware updates have not been applied for a long time."
+    recommendation:
+      de: ["Updates (AHV, BIOS, BMC) im nächsten Wartungsfenster einplanen.", "Regelmäßigen Patch-Zyklus etablieren."]
+      en: ["Schedule updates (AHV, BIOS, BMC) in the next maintenance window.", "Establish a regular patch cycle."]
+    sources: ["v4:clustermgmt hosts bootTimeUsecs"]
+    eval:
+      type: entities
+      source: "c.hosts && c.hosts.some(function(h){ return h.bootTime; }) ? c.hosts.filter(function(h){ return h.bootTime; }) : null"
+      match: "daysSince(x.bootTime) > p.x_max_days"
+      display: "(function(){ var l = c.hosts.filter(function(h){ return h.bootTime; }); var n = l.filter(function(h){ return daysSince(h.bootTime) > p.x_max_days; }).length, top = null; l.forEach(function(h){ if (top === null || h.bootTime < top.bootTime) top = h; }); return n + tr(' von ', ' of ') + l.length + (top ? tr(' (längste Laufzeit: ', ' (longest uptime: ') + daysSince(top.bootTime) + (daysSince(top.bootTime) === 1 ? tr(' Tag, ', ' day, ') : tr(' Tage, ', ' days, ')) + top.name + ')' : ''); })()"
+      label: "x.name + ' (' + daysSince(x.bootTime) + tr(' Tage)', ' days)')"
+    params: { on_match: warn, x_max_days: 180 }
+
+  - id: hw.psu-dimm-fan
+    scope: cluster
+    severity: high
+    legacy: ["PSU Health", "DIMM Health"]
+    title: { de: "Hardware-Alerts (Netzteil, Speicher, Lüfter, Temperatur, Boot-Medium, CPU)", en: "Hardware alerts (power supply, memory, fans, temperature, boot device, CPU)" }
+    expected: { de: "Keine offenen Hardware-Alerts zu Netzteil, Speicher, Lüftern, Temperatur, Boot-Medium oder CPU", en: "No open hardware alerts for power supply, memory, fans, temperature, boot device or CPU" }
+    description:
+      de: "Es wurde festgestellt, dass Alerts zu Netzteilen (PSU), Arbeitsspeichermodulen (DIMM), Lüftern, Temperatur, Boot-Medium (z. B. SATADOM, M.2) oder CPU-Fehlern offen sind. Der Verlust der Netzteilredundanz erhöht das Risiko eines ungeplanten Ausfalls; Speicherfehler können zu Performanceproblemen, Instabilitäten oder Host-Ausfällen führen."
+      en: "Open alerts for power supplies (PSU), memory modules (DIMM), fans, temperature, boot device (e.g. SATADOM, M.2) or CPU errors were found. Loss of PSU redundancy increases the risk of an unplanned outage; memory errors can cause performance problems, instability or host failures."
+    recommendation:
+      de: ["Betroffene Komponenten identifizieren (Netzteil, DIMM, Lüfter, Temperatur, Boot-Medium, CPU).", "Defekte Teile austauschen und Speicherdiagnose durchführen.", "Redundante Stromversorgung und Strompfade prüfen.", "Alerts nach Austausch kontrollieren."]
+      en: ["Identify the affected components (PSU, DIMM, fan, temperature, boot device, CPU).", "Replace defective parts and run a memory diagnosis.", "Check redundant power supply and power paths.", "Verify alerts after replacement."]
+    sources: ["v4:monitoring alerts", "v1 ncc hardware checks"]
+    eval:
+      type: entities
+      source: "c.alerts"
+      match: "x.severity !== 'INFO' && (/\\b(psu|power[ -]?supply|dimm|fans?|ecc|temperature|satadom|machine check|mce)\\b|\\b(memory|cpu|processor|boot (drive|device|disk)|m\\.2)\\b.*\\b(error|errors|fail|failed|failure|fault|uncorrectable|correctable|degraded|thermal|throttl\\w*|offline|missing)\\b/i.test(String(x.title)))"
+      label: "x.title + (x.entity ? ' (' + x.entity + ')' : '')"
+    params: { on_match: warn }
+
+  - id: hw.platform-eol
+    scope: cluster
+    severity: high
+    legacy: ["EOS-Check"]
+    title: { de: "Hardware-Plattform: Wartungs- und Support-Ende", en: "Hardware platform: end of maintenance / support" }
+    expected: { de: "Alle Hosts auf Plattformen mit aktiver Wartung (EOM nicht erreicht)", en: "All hosts on platforms with active maintenance (EOM not reached)" }
+    description:
+      de: "Nutanix veröffentlicht für jede zertifizierte Hardware-Plattform (Modell und Prozessorgeneration) ein Wartungs- und ein Support-Ende. Danach gibt es keine Firmware-Updates bzw. keinen Software-Support für diese Hardware. Die Prozessorgeneration wird aus dem CPU-Modell abgeleitet; ist sie nicht eindeutig, wird das früheste Datum verwendet."
+      en: "Nutanix publishes an end of maintenance and an end of support life for every certified hardware platform (model and processor generation). Afterwards there are no firmware updates or no software support for this hardware. The processor generation is derived from the CPU model; if ambiguous, the earliest date is used."
+    recommendation:
+      de: ["Hardware-Refresh für betroffene Nodes planen.", "Bis dahin Risiko bewerten und mit dem Nutanix-Account-Team klären, ob erweiterter Support möglich ist.", "Support-Enden in der Investitionsplanung berücksichtigen."]
+      en: ["Plan a hardware refresh for the affected nodes.", "Until then assess the risk and clarify extended support options with the Nutanix account team.", "Take support end dates into account in investment planning."]
+    references: ["https://portal.nutanix.com/page/documents/eol/list?type=platform"]
+    sources: ["Nutanix portal EOL list: platforms", "v4:clustermgmt hosts (model, CPU)"]
+    eval:
+      when: "!isCE(c)"
+      when_reason: { de: "Community Edition: keine zertifizierte Plattform", en: "Community Edition: not a certified platform" }
+      type: status
+      status: >-
+        (function(){
+          var hs = c.hosts;
+          if (!hs || !hs.length) return { status: 'unknown', reason: tr('keine Host-Daten', 'no host data') };
+          if (!lcLoaded('platform')) return { status: 'unknown', reason: tr('EOL-Liste Plattformen nicht geladen (Einstellungen → Referenzdaten)', 'EOL list for platforms not loaded (Settings → Reference data)') };
+          var rank = { ok: 0, info: 1, warn: 2, crit: 3 }, worst = 'ok', affected = [], unknown = [], parts = {};
+          for (var i = 0; i < hs.length; i++) {
+            var h = hs[i];
+            if (!h.model) { unknown.push(h.name + tr(' (Modell unbekannt)', ' (model unknown)')); continue; }
+            var e = lcPlatform(h.model, h.cpuModel);
+            if (!e || !e.found) { unknown.push(h.name + ' (' + h.model + tr(' nicht in der Liste)', ' not in the list)')); continue; }
+            var r = lcRate(e);
+            var label = h.model + (e.processor ? ' / ' + e.processor : '') + (e.ambiguous ? tr(' (CPU-Generation unklar)', ' (CPU generation unclear)') : '');
+            parts[label + ': ' + r.text] = true;
+            if (rank[r.status] > rank[worst]) worst = r.status;
+            if (r.status === 'warn' || r.status === 'crit') affected.push(h.name + ': ' + label + ' – ' + r.text);
+          }
+          var keys = Object.keys(parts);
+          if (!keys.length) return { status: 'info', value: tr('nicht in der Nutanix-Plattformliste (z. B. nicht zertifizierte Hardware): ', 'not in the Nutanix platform list (e.g. uncertified hardware): ') + unknown.join(', ') };
+          var v = keys.join('; ') + (unknown.length ? tr('; nicht gefunden: ', '; not found: ') + unknown.join(', ') : '');
+          if (unknown.length && worst === 'ok') worst = 'info';
+          return { status: worst, value: v, affected: affected };
+        })()
+

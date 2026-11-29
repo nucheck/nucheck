@@ -1,0 +1,402 @@
+# Data Protection (Cluster-Scope). Policies und Recovery Plans liegen im Prism Central (pc.dataProtection);
+# ohne PC-Daten melden diese Checks "unknown".
+
+category: data-protection
+checks:
+  - id: dp.unprotected-vms
+    scope: cluster
+    severity: critical
+    title: { de: "VMs ohne jeden Schutz", en: "VMs without any protection" }
+    expected: { de: "Jede produktive VM hat mindestens eine Schutzschicht (Snapshot, Replikation oder Backup)", en: "Every production VM has at least one protection layer (snapshot, replication or backup)" }
+    description:
+      de: "Ein relevanter Anteil der VMs ist weder über eine Protection Policy (Kategorie oder direkte Zuordnung) noch über einen Protection Domain geschützt. Bei Datenverlust oder Ausfall ist keine Wiederherstellung über Nutanix-Mittel möglich. Ist beim Kunden eine Backup-Software hinterlegt, wird der Befund nur als Information ausgewiesen."
+      en: "A significant share of VMs is protected by neither a protection policy (category or direct assignment) nor a protection domain. In case of data loss or failure no restore via Nutanix means is possible. If a backup software is recorded for the customer, the finding is shown as information only."
+    recommendation:
+      de: ["Kritische VMs umgehend über Kategorien einer Protection Policy zuordnen.", "Kategorie-basierte Policies nutzen, damit neue VMs automatisch geschützt werden.", "Bewusst ungeschützte VMs dokumentieren.", "Bei Backup über ein Drittprodukt die Backup-Software beim Kunden hinterlegen."]
+      en: ["Assign critical VMs to a protection policy via categories immediately.", "Use category-based policies so that new VMs are protected automatically.", "Document VMs that are intentionally unprotected.", "If a third-party backup is used, record the backup software for the customer."]
+    sources: ["v4:vmm categories/protectionType", "v4:datapolicies protection-policies", "v2.0 protection_domains"]
+    eval:
+      type: entities
+      source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l : null; })()"
+      match: "vmProtection(x, c).level === 'NONE'"
+      label: "x.name + ' (' + x.powerState + ')'"
+      info_if: "env.backupSoftware"
+      display: "(function(){ var l = guestVms(c); var n = l.filter(function(x){ return vmProtection(x, c).level === 'NONE'; }).length; return n + tr(' von ', ' of ') + l.length + tr(' ohne Nutanix-Schutz', ' without Nutanix protection') + (env.backupSoftware ? tr(' (Backup über ', ' (backup via ') + env.backupSoftware + ')' : ''); })()"
+    params: { warn_pct_above: 10, crit_pct_above: 30 }
+
+  - id: dp.no-offsite-copy
+    scope: cluster
+    severity: high
+    title: { de: "VMs ohne Kopie außerhalb des Clusters", en: "VMs without a copy outside the cluster" }
+    expected: { de: "Geschützte VMs werden repliziert oder zusätzlich gesichert", en: "Protected VMs are replicated or additionally backed up" }
+    description:
+      de: "VMs sind nur durch lokale Snapshots geschützt. Snapshots liegen auf demselben Cluster wie die VM; bei Ausfall des Clusters, des Standorts oder bei einem Ransomware-Angriff auf den Cluster sind sie mit betroffen."
+      en: "VMs are protected by local snapshots only. Snapshots reside on the same cluster as the VM; a cluster or site failure or a ransomware attack on the cluster affects them as well."
+    recommendation:
+      de: ["Replikation an einen zweiten Cluster/Standort konfigurieren (Async, NearSync oder Metro je nach RPO-Anforderung).", "Alternativ oder zusätzlich ein Backup in ein separates System einrichten.", "Für kritische Systeme immutable Kopien vorsehen."]
+      en: ["Configure replication to a second cluster/site (async, NearSync or Metro depending on the RPO requirement).", "Alternatively or additionally back up to a separate system.", "Provide immutable copies for critical systems."]
+    sources: ["v4:datapolicies protection-policies (replicationConfigurations)", "v2.0 protection_domains"]
+    eval:
+      type: entities
+      source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l.filter(function(x){ return vmProtection(x, c).level !== 'NONE'; }) : null; })()"
+      match: "vmProtection(x, c).level === 'LOCAL'"
+      label: "x.name + ' (' + join(vmProtection(x, c).policies.concat(vmProtection(x, c).pds), 2) + ')'"
+      info_if: "env.backupSoftware"
+    params: { on_match: warn }
+
+  - id: dp.protection-tiers
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Verteilung der Schutzstufen", en: "Distribution of protection levels" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Übersicht, wie die VMs geschützt sind: ohne Schutz, nur lokale Snapshots, Async-, NearSync- oder Sync/Metro-Replikation, jeweils mit Anteil im Recovery Plan."
+      en: "Overview of how VMs are protected: none, local snapshots only, async, NearSync or sync/Metro replication, each with the share covered by a recovery plan."
+    recommendation:
+      de: ["Schutzstufen mit den Wiederanlaufanforderungen (RPO/RTO) der Anwendungen abgleichen."]
+      en: ["Compare protection levels with the applications' recovery requirements (RPO/RTO)."]
+    sources: ["v4:datapolicies", "v4:vmm", "v2.0 protection_domains"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = guestVms(c);
+          if (!l.some(function(x){ return vmProtection(x, c) !== null; })) return { status: 'unknown', reason: tr('keine Schutzdaten', 'no protection data') };
+          var n = {}, plan = 0;
+          l.forEach(function(x){ var p = vmProtection(x, c); n[p.level] = (n[p.level] || 0) + 1; if (p.plans.length) plan++; });
+          var parts = PROTECTION_LEVELS.slice().reverse().filter(function(k){ return n[k]; }).map(function(k){ return n[k] + '× ' + PROTECTION_LABEL[k]; });
+          return { status: 'info', value: parts.join(', ') + '; ' + plan + tr(' im Recovery Plan', ' in a recovery plan') + (env.backupSoftware ? '; Backup: ' + env.backupSoftware : '') };
+        })()
+
+  - id: dp.replicated-not-in-plan
+    scope: cluster
+    severity: medium
+    title: { de: "Replizierte VMs ohne Recovery Plan", en: "Replicated VMs without recovery plan" }
+    expected: { de: "Replizierte VMs sind in einem Recovery Plan enthalten", en: "Replicated VMs are included in a recovery plan" }
+    description:
+      de: "VMs werden an einen zweiten Standort repliziert, sind aber in keinem Recovery Plan enthalten. Im Ernstfall gibt es für sie keinen orchestrierten Failover (Reihenfolge, Netzwerk-Mapping, IP-Anpassung); die Wiederherstellung erfolgt manuell und dauert entsprechend länger. VMs, die nur über eine Legacy-Protection-Domain repliziert werden, sind ausgenommen: Recovery Plans gibt es nur mit Protection Policies."
+      en: "VMs are replicated to a second site but are not part of any recovery plan. In a disaster there is no orchestrated failover for them (boot order, network mapping, IP changes); recovery is manual and takes longer. VMs replicated only through a legacy protection domain are excluded: recovery plans exist only with protection policies."
+    recommendation:
+      de: ["Replizierte VMs über ihre Kategorien in Recovery Plans aufnehmen.", "Boot-Reihenfolge (Stages) und Netzwerk-Mappings definieren.", "Recovery Plans regelmäßig per Test-Failover prüfen."]
+      en: ["Add replicated VMs to recovery plans via their categories.", "Define boot order (stages) and network mappings.", "Validate recovery plans regularly with test failovers."]
+    sources: ["v4:datapolicies protection-policies", "v4:datapolicies recovery-plans/stages"]
+    eval:
+      type: entities
+      source: "(function(){ if (!pc || !pc.dataProtection || !pc.dataProtection.recoveryPlans) return null; var l = guestVms(c); return l.filter(function(x){ var p = vmProtection(x, c); return p && p.policyReplicated; }); })()"
+      match: "vmProtection(x, c).plans.length === 0"
+      label: "x.name + ' (' + protectionText(vmProtection(x, c)) + ')'"
+    params: { on_match: warn }
+
+  - id: dp.plan-without-replication
+    scope: cluster
+    severity: high
+    title: { de: "VMs im Recovery Plan ohne Replikation", en: "VMs in a recovery plan without replication" }
+    expected: { de: "Jede VM eines Recovery Plans wird zum Recovery-Standort repliziert", en: "Every VM of a recovery plan is replicated to the recovery site" }
+    description:
+      de: "VMs sind in einem Recovery Plan enthalten, werden aber nicht repliziert (keine oder nur lokale Policy). Ein Failover würde für diese VMs ins Leere laufen, weil am Recovery-Standort keine Recovery Points vorliegen."
+      en: "VMs are part of a recovery plan but are not replicated (no or local-only policy). A failover would fail for these VMs because no recovery points exist at the recovery site."
+    recommendation:
+      de: ["Kategorien der VMs mit einer replizierenden Protection Policy verknüpfen.", "Recovery Plan und Protection Policies auf dieselben Kategorien ausrichten.", "Anschließend einen Test-Failover durchführen."]
+      en: ["Link the VMs' categories to a replicating protection policy.", "Align recovery plans and protection policies on the same categories.", "Run a test failover afterwards."]
+    sources: ["v4:datapolicies recovery-plans/stages", "v4:datapolicies protection-policies"]
+    eval:
+      type: entities
+      source: "(function(){ if (!pc || !pc.dataProtection || !pc.dataProtection.recoveryPlans) return null; return c.vms.filter(function(x){ var p = vmProtection(x, c); return isGuestVm(x) && p && p.plans.length > 0; }); })()"
+      match: "!vmProtection(x, c).replicated"
+      label: "x.name + ' (Plan: ' + vmProtection(x, c).plans.join('/') + ', ' + PROTECTION_LABEL[vmProtection(x, c).level] + ')'"
+    params: { on_match: crit }
+
+  - id: dp.policy-conflict
+    scope: cluster
+    severity: low
+    title: { de: "VMs in mehreren Protection Policies", en: "VMs in multiple protection policies" }
+    expected: { de: "Jede VM ist genau einer Protection Policy zugeordnet", en: "Each VM is assigned to exactly one protection policy" }
+    description:
+      de: "VMs fallen über ihre Kategorien unter mehrere Protection Policies. Das erzeugt doppelte Recovery Points, erhöht den Speicherbedarf und macht das tatsächliche Schutzniveau schwer nachvollziehbar."
+      en: "VMs fall under several protection policies via their categories. This creates duplicate recovery points, increases storage consumption and makes the effective protection level hard to follow."
+    recommendation:
+      de: ["Kategorie-Zuordnung bereinigen, sodass jede VM genau einer Policy unterliegt.", "Kategorie-Schema für Schutzklassen dokumentieren (z. B. DR-Tier: Gold/Silver/Bronze)."]
+      en: ["Clean up category assignments so that each VM is covered by exactly one policy.", "Document a category scheme for protection classes (e.g. DR-Tier: Gold/Silver/Bronze)."]
+    sources: ["v4:datapolicies protection-policies", "v4:vmm categories"]
+    eval:
+      type: entities
+      source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l : null; })()"
+      match: "vmProtection(x, c).policies.length > 1"
+      label: "x.name + ' (' + vmProtection(x, c).policies.join(', ') + ')'"
+    params: { on_match: warn }
+  - id: dp.stale-recovery-point
+    scope: cluster
+    severity: medium
+    title: { de: "Veraltete Recovery Points", en: "Stale recovery points" }
+    expected: { de: "Jüngster Recovery Point nicht älter als 7 Tage", en: "Latest recovery point not older than 7 days" }
+    description:
+      de: "Bei geschützten VMs ist der jüngste Recovery Point älter als der Schwellwert. Die Schutzfunktion arbeitet offenbar nicht wie geplant."
+      en: "For protected VMs the latest recovery point is older than the threshold. Protection apparently does not work as planned."
+    recommendation:
+      de: ["Fehlgeschlagene Snapshot-/Replikationsjobs analysieren.", "Zeitpläne und Policy-Zuordnung prüfen.", "Monitoring auf Recovery-Point-Alter einrichten."]
+      en: ["Analyse failed snapshot/replication jobs.", "Check schedules and policy assignment.", "Set up monitoring for recovery point age."]
+    sources: ["v4:dataprotection recovery-points"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.lastRecoveryPoint; })"
+      match: "daysSince(x.lastRecoveryPoint) > p.x_max_days"
+      display: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.lastRecoveryPoint; }); var n = l.filter(function(x){ return daysSince(x.lastRecoveryPoint) > p.x_max_days; }).length; var old = null; l.forEach(function(x){ if (old === null || x.lastRecoveryPoint < old) old = x.lastRecoveryPoint; }); return n + tr(' von ', ' of ') + l.length + (old ? tr(' (ältester Recovery Point ', ' (oldest recovery point ') + ageAgo(old) + ')' : ''); })()"
+      label: "x.name + tr(' (letzter Recovery Point vor ', ' (last recovery point ') + daysSince(x.lastRecoveryPoint) + tr(' Tagen)', ' days ago)')"
+    params: { warn_above: 0, x_max_days: 7 }
+
+  - id: dp.rpo-violation
+    scope: cluster
+    severity: high
+    title: { de: "RPO-Verletzung", en: "RPO violation" }
+    expected: { de: "Jüngster Recovery Point nicht älter als 1,5 × RPO", en: "Latest recovery point not older than 1.5 × RPO" }
+    description:
+      de: "Bei geschützten VMs ist der jüngste Recovery Point älter als das 1,5-Fache des in der Policy definierten RPO. Das Schutzziel wird nicht eingehalten."
+      en: "For protected VMs the latest recovery point is older than 1.5 times the RPO defined in the policy. The protection objective is not met."
+    recommendation:
+      de: ["Ursachen für ausbleibende Snapshots/Replikationen beheben (Bandbreite, Remote-Verfügbarkeit).", "RPO an die Realität anpassen oder Bandbreite erhöhen.", "Policy-Status in Prism Central prüfen."]
+      en: ["Fix the causes of missing snapshots/replications (bandwidth, remote availability).", "Adjust the RPO to reality or increase bandwidth.", "Check the policy status in Prism Central."]
+    sources: ["v4:dataprotection recovery-points", "v4:datapolicies protection-policies"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.rpoSecs && x.lastRecoveryPoint; })"
+      match: "(Date.parse(now) - Date.parse(x.lastRecoveryPoint)) / 1000 > p.x_rpo_factor * x.rpoSecs"
+      display: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.rpoSecs && x.lastRecoveryPoint; }); var n = 0, worst = null, wr = -1; l.forEach(function(x){ var ratio = (Date.parse(now) - Date.parse(x.lastRecoveryPoint)) / 1000 / x.rpoSecs; if (ratio > p.x_rpo_factor) n++; if (ratio > wr) { wr = ratio; worst = x; } }); return n + tr(' von ', ' of ') + l.length + (worst ? ' (' + worst.name + tr(': letzter Recovery Point ', ': last recovery point ') + ageAgo(worst.lastRecoveryPoint) + ', RPO ' + secsText(worst.rpoSecs) + ')' : ''); })()"
+      label: "x.name + ' (RPO ' + Math.round(x.rpoSecs / 60) + tr(' min, letzter Recovery Point vor ', ' min, last recovery point ') + daysSince(x.lastRecoveryPoint) + tr(' Tagen)', ' days ago)')"
+    params: { warn_above: 0, crit_above: 10, x_rpo_factor: 1.5 }
+
+  - id: dp.replication-paused
+    scope: cluster
+    severity: critical
+    title: { de: "Pausierte Replikation", en: "Paused replication" }
+    expected: { de: "Keine pausierten Protection Policies", en: "No paused protection policies" }
+    description:
+      de: "Mindestens eine Protection Policy ist pausiert. Es werden keine neuen Recovery Points repliziert; der Schutz der zugeordneten VMs ist faktisch außer Kraft."
+      en: "At least one protection policy is paused. No new recovery points are replicated; protection of the assigned VMs is effectively disabled."
+    recommendation:
+      de: ["Grund der Pausierung klären und Policy wieder aktivieren.", "Pausierungen nur befristet und dokumentiert zulassen."]
+      en: ["Clarify why the policy was paused and re-enable it.", "Allow pausing only temporarily and documented."]
+    sources: ["v4:datapolicies protection-policies"]
+    eval:
+      type: entities
+      source: "(pc.dataProtection.policies || []).filter(function(p){ return policyOnCluster(p, c); })"
+      match: "x.paused === true"
+      label: "x.name"
+    params: { on_match: crit }
+
+  - id: dp.immutable-snapshots
+    scope: cluster
+    severity: medium
+    title: { de: "Unveränderliche Snapshots (WORM)", en: "Immutable snapshots (WORM)" }
+    expected: { de: "Mindestens eine Policy mit WORM-Schutz", en: "At least one policy with WORM protection" }
+    description:
+      de: "Keine Protection Policy verwendet unveränderliche (WORM-)Snapshots. Ohne diesen Schutz können Recovery Points durch Ransomware oder kompromittierte Administratoren gelöscht werden."
+      en: "No protection policy uses immutable (WORM) snapshots. Without this protection, recovery points can be deleted by ransomware or compromised administrators."
+    recommendation:
+      de: ["Für kritische Workloads Policies mit WORM-Schutz einrichten.", "Retention des WORM-Schutzes an Ransomware-Konzept ausrichten."]
+      en: ["Set up policies with WORM protection for critical workloads.", "Align WORM retention with the ransomware concept."]
+    sources: ["v4:dataprotection isWormProtected"]
+    eval: { type: manual }
+  - id: dp.replication-out-of-sync
+    scope: cluster
+    severity: high
+    title: { de: "VMs mit unterbrochener Replikation", en: "VMs with interrupted replication" }
+    expected: { de: "Alle synchron replizierten VMs im Zustand SYNCED, alle Policies für die VMs erfüllt", en: "All synchronously replicated VMs SYNCED, all policies compliant for the VMs" }
+    description:
+      de: "Für einzelne VMs ist die synchrone Replikation unterbrochen (z. B. pausiert oder nach einem Fehler nicht mehr synchron) oder die Protection Policy wird für die VM nicht eingehalten. Bei einem Ausfall des Standorts ist für diese VMs kein aktueller Stand am Zielstandort vorhanden."
+      en: "Synchronous replication is interrupted for individual VMs (e.g. paused or no longer in sync after an error) or the protection policy is not met for the VM. If the site fails, no current copy of these VMs exists at the target site."
+    recommendation:
+      de: ["Ursache der Unterbrechung klären (bewusste Pause, Netzwerk, Kapazität am Ziel).", "Replikation fortsetzen bzw. neu synchronisieren und den Status SYNCED prüfen.", "Bewusste Pausen dokumentieren und zeitlich begrenzen."]
+      en: ["Clarify the cause of the interruption (deliberate pause, network, capacity at the target).", "Resume or resynchronise replication and verify the SYNCED state.", "Document deliberate pauses and limit them in time."]
+    sources: ["v3 vms protection_policy_state"]
+    eval:
+      type: entities
+      when: "c.vms && c.vms.some(function(x){ return x.replicationStatus || x.policyCompliance; })"
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && (x.replicationStatus || x.policyCompliance); })"
+      match: "(x.replicationStatus && x.replicationStatus !== 'SYNCED') || (x.policyCompliance && x.policyCompliance !== 'COMPLIANT')"
+      display: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && (x.replicationStatus || x.policyCompliance); }); var n = l.filter(function(x){ return (x.replicationStatus && x.replicationStatus !== 'SYNCED') || (x.policyCompliance && x.policyCompliance !== 'COMPLIANT'); }).length; var cnt = {}; l.forEach(function(x){ if (x.replicationStatus) cnt[x.replicationStatus] = (cnt[x.replicationStatus] || 0) + 1; }); var st = Object.keys(cnt).map(function(k){ return cnt[k] + '× ' + k; }).join(', '); return n + tr(' von ', ' of ') + l.length + (st ? ' (' + st + ')' : ''); })()"
+      label: "x.name + ' (' + [x.replicationStatus && x.replicationStatus !== 'SYNCED' ? tr('Replikation ', 'Replication ') + x.replicationStatus : '', x.policyCompliance && x.policyCompliance !== 'COMPLIANT' ? 'Policy ' + x.policyCompliance : ''].filter(function(s){ return s; }).join(', ') + ')'"
+    params: { on_match: warn }
+
+  - id: dp.replication-security
+    scope: cluster
+    severity: low
+    title: { de: "Replikation komprimiert und verschlüsselt", en: "Replication compressed and encrypted" }
+    expected: { de: "Remote-Replikation komprimiert und verschlüsselt", en: "Remote replication compressed and encrypted" }
+    description:
+      de: "Bei Policies mit Remote-Replikation sind Kompression und/oder Verschlüsselung der Übertragung nicht aktiviert. Unverschlüsselte Replikation über WAN-Strecken ist ein Sicherheitsrisiko, fehlende Kompression erhöht den Bandbreitenbedarf."
+      en: "For policies with remote replication, compression and/or encryption of the transfer is not enabled. Unencrypted replication over WAN links is a security risk; missing compression increases bandwidth demand."
+    recommendation:
+      de: ["Verschlüsselung der Replikation aktivieren.", "Kompression für WAN-Strecken aktivieren."]
+      en: ["Enable replication encryption.", "Enable compression for WAN links."]
+    sources: ["v4:datapolicies compressionState, encryptionState"]
+    eval: { type: manual }
+  - id: dp.recovery-plans-present
+    scope: cluster
+    severity: medium
+    title: { de: "Recovery Plans vorhanden", en: "Recovery plans present" }
+    expected: { de: "Mindestens ein Recovery Plan", en: "At least one recovery plan" }
+    description:
+      de: "Es sind keine Recovery Plans definiert. Ein Failover ist damit nicht orchestriert und im Ernstfall manuell und fehleranfällig."
+      en: "No recovery plans are defined. Failover is not orchestrated and would be manual and error-prone in an emergency."
+    recommendation:
+      de: ["Recovery Plans für kritische Anwendungen erstellen (Startreihenfolge, Netzwerk-Mapping).", "Recovery Plans regelmäßig testen."]
+      en: ["Create recovery plans for critical applications (boot order, network mapping).", "Test recovery plans regularly."]
+    sources: ["v3 recovery_plans", "v4:datapolicies recovery-plans"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var dp = pc ? pc.dataProtection : null;
+          if (!dp || !dp.recoveryPlans) return { status: 'unknown', reason: tr('Recovery Plans nicht abrufbar', 'recovery plans not available') };
+          var plans = dp.recoveryPlans.filter(function(rp){
+            var ids = [].concat((rp.primaryLocation || {}).clusters || [], (rp.recoveryLocation || {}).clusters || []);
+            return ids.indexOf(c.id) >= 0;
+          });
+          var repl = (c.vms || []).filter(function(v){ if (!isGuestVm(v)) return false; var p = vmProtection(v, c); return p && p.policyReplicated; }).length; // nur Replikation über Policies: für Legacy-Protection-Domains gibt es keine Recovery Plans
+          if (!plans.length && !repl) return { status: 'na', reason: tr('keine über Protection Policies replizierten VMs auf diesem Cluster', 'no VMs replicated through protection policies on this cluster') };
+          var v = plans.length + tr(' Recovery Plan(s)', ' recovery plan(s)') + (plans.length ? ': ' + plans.map(function(x){ return x.name; }).join(', ') : '') + ', ' + repl + tr(' replizierte VM(s)', ' replicated VM(s)');
+          return { status: plans.length ? 'ok' : 'warn', value: v };
+        })()
+  - id: dp.test-failover
+    scope: cluster
+    severity: medium
+    title: { de: "Test-Failover", en: "Test failover" }
+    expected: { de: "Letzter Test-Failover nicht älter als 90 Tage", en: "Last test failover not older than 90 days" }
+    description:
+      de: "Für mindestens einen Recovery Plan wurde nie oder seit längerer Zeit kein Test-Failover durchgeführt. Die Wiederanlauffähigkeit ist damit nicht nachgewiesen."
+      en: "For at least one recovery plan no test failover has ever been performed or not for a long time. Recoverability is therefore not proven."
+    recommendation:
+      de: ["Test-Failover mindestens quartalsweise durchführen.", "Ergebnisse und Wiederanlaufzeiten dokumentieren."]
+      en: ["Perform a test failover at least quarterly.", "Document results and recovery times."]
+    sources: ["v3:recovery_plan_jobs (TEST_FAILOVER; only successfully completed tests count)"]
+    eval:
+      type: entities
+      source: "(pc.dataProtection.plansWithJobs === 0 && (pc.dataProtection.recoveryPlans || []).length > 0) ? null : (pc.dataProtection.recoveryPlans || []).filter(function(rp){ return ((rp.primaryLocation || {}).clusters || []).indexOf(c.id) >= 0; })"
+      missing_reason:
+        de: "Keine Jobs lesbar: Entweder wurde noch nie ein Job gestartet, oder die Rolle darf Jobs nicht lesen (Prism Viewer braucht dafür die Zusatzrolle für Recovery Plans, siehe „Einrichtung“ im Collector). „Nie getestet“ lässt sich so nicht von „nicht lesbar“ unterscheiden."
+        en: "No jobs readable: either no job was ever started, or the role may not read jobs (Prism Viewer needs the recovery plan extra role for that, see \"Setup\" in the collector). \"Never tested\" cannot be told apart from \"not readable\" this way."
+      match: "!x.lastTestFailover || daysSince(x.lastTestFailover) > p.x_max_days"
+      label: "x.name + ' (' + planTestText(x) + ')'"
+    params: { on_match: warn, x_max_days: 90 }
+
+  - id: dp.recovery-plan-last-job
+    scope: cluster
+    severity: medium
+    title: { de: "Letzter Recovery-Plan-Job", en: "Last recovery plan job" }
+    expected: { de: "Letzter Job (Test, Failover, Migration) eines Recovery Plans nicht fehlgeschlagen", en: "Last job (test, failover, migration) of a recovery plan did not fail" }
+    description:
+      de: "Der jüngste Job eines Recovery Plans (Test-Failover, Failover oder Migration) ist fehlgeschlagen oder abgebrochen. Der Plan hat im Ernstfall vermutlich dasselbe Problem. Echte Failover und Migrationen sind nur mit den Failover-Berechtigungen der Zusatzrolle lesbar; ohne sie fehlt dieser Teil."
+      en: "The latest job of a recovery plan (test failover, failover or migration) failed or was aborted. The plan will probably have the same problem in an emergency. Real failovers and migrations are readable only with the failover permissions of the extra role; without them this part is missing."
+    recommendation:
+      de: ["Fehlerursache des Jobs in Prism Central prüfen (Aufgaben und Job-Details).", "Recovery Plan nach der Korrektur erneut testen."]
+      en: ["Check the cause of the failure in Prism Central (tasks and job details).", "Test the recovery plan again after the fix."]
+    sources: ["v3:recovery_plan_jobs (action_type, execution_status)"]
+    eval:
+      type: entities
+      when: "pc && pc.dataProtection && (pc.dataProtection.recoveryPlans || []).some(function(rp){ return rp.lastJobStatus; })"
+      source: "(pc.dataProtection.recoveryPlans || []).filter(function(rp){ return rp.lastJobStatus && ((rp.primaryLocation || {}).clusters || []).indexOf(c.id) >= 0; })"
+      match: "/FAIL|ABORT/i.test(x.lastJobStatus)"
+      label: "x.name + ' (' + jobActionText(x.lastJobAction) + ' ' + ageAgo(x.lastJobAt) + ': ' + jobStatusText(x.lastJobStatus) + ')'"
+    params: { on_match: warn }
+
+  - id: dp.remote-sites
+    scope: cluster
+    severity: medium
+    title: { de: "Legacy-DR: Remote Sites erreichbar", en: "Legacy DR: remote sites reachable" }
+    expected: { de: "Alle Remote Sites erreichbar", en: "All remote sites reachable" }
+    description:
+      de: "Mindestens eine konfigurierte Remote Site (Legacy Protection Domain) ist nicht erreichbar. Replikationen dorthin schlagen fehl. Bewertet werden nur Remote Sites, die eine Protection Domain nutzt; ein Rest ohne Nutzer nach einem Rückbau ist kein Befund."
+      en: "At least one configured remote site (legacy protection domain) is unreachable. Replications to it fail. Only remote sites used by a protection domain are assessed; a leftover without users after a teardown is not a finding."
+    recommendation:
+      de: ["Netzwerkverbindung zur Remote Site prüfen.", "Nicht mehr benötigte Remote Sites entfernen.", "Migration auf Protection Policies erwägen."]
+      en: ["Check the network connection to the remote site.", "Remove remote sites no longer needed.", "Consider migrating to protection policies."]
+    sources: ["v2 remote_sites (status, cluster_id, uuid), v2 protection_domains"]
+    eval:
+      type: entities
+      source: "c.legacyDr.remoteSites.filter(function(x){ return lpdSiteUsed(c, x.name); })"
+      match: "x.connected === false || String(x.status || '').toLowerCase().indexOf('unreach') >= 0"
+      label: "x.name + ' (' + tr('nicht verbunden', 'not connected') + (x.status ? ', ' + x.status : '') + ')'"
+    params: { on_match: warn }
+
+  - id: dp.legacy-protection-domains
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Legacy Protection Domains", en: "Legacy protection domains" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die Anzahl der klassischen Protection Domains. Diese werden langfristig durch Protection Policies in Prism Central ersetzt."
+      en: "Shows the number of classic protection domains. These are gradually replaced by protection policies in Prism Central."
+    recommendation:
+      de: ["Migration auf Protection Policies planen."]
+      en: ["Plan the migration to protection policies."]
+    sources: ["v2 protection_domains"]
+    eval:
+      type: value
+      value: "len(c.legacyDr.protectionDomains)"
+      display: "(function(){ var l = c.legacyDr.protectionDomains; var a = l.filter(function(x){ return x.active; }).length; return l.length + (l.length ? ' (' + a + tr(' aktiv, ', ' active, ') + (l.length - a) + tr(' passiv (Replikat)', ' passive (replica)') + '): ' + l.map(function(x){ return x.name + ' (' + (x.active ? tr('aktiv', 'active') : tr('passiv (Replikat)', 'passive (replica)')) + (x.remoteSites && x.remoteSites.length ? tr(', Remote Site ', ', remote site ') + x.remoteSites.join('/') : '') + (x.schedulesSuspended ? tr(', Zeitplan ausgesetzt', ', schedule suspended') : (x.intervalSecs ? tr(', alle ', ', every ') + secsText(x.intervalSecs) : '')) + (x.lastSnapshot ? tr(', letzter Snapshot ', ', last snapshot ') + ageAgo(x.lastSnapshot) : '') + ')'; }).join('; ') : ''); })()"
+
+
+  - id: dp.legacy-pd-replication
+    scope: cluster
+    unverified: true
+    severity: high
+    title: { de: "Legacy-DR: Replikation aktuell", en: "Legacy DR: replication up to date" }
+    expected: { de: "Aktive Protection Domains replizieren nach Zeitplan", en: "Active protection domains replicate on schedule" }
+    description:
+      de: "Mindestens eine aktive Legacy-Protection-Domain mit VMs repliziert nicht mehr nach ihrem Zeitplan: Der Zeitplan ist ausgesetzt oder fehlt, oder die letzte erfolgreiche Replikation liegt deutlich länger zurück als das Intervall (zum Beispiel weil die Remote Site nicht erreichbar ist). Im Ernstfall fehlt auf der Gegenseite ein aktueller Stand. Geprüft werden nur bestehende, aktive Domains mit VMs und Remote Site; passive Repliken, leere Domains und zurückgebaute Konfigurationen sind kein Befund."
+      en: "At least one active legacy protection domain with VMs no longer replicates on its schedule: the schedule is suspended or missing, or the last successful replication is much older than the interval (for example because the remote site is unreachable). In a disaster the other side lacks a current state. Only existing, active domains with VMs and a remote site are checked; passive replicas, empty domains and dismantled configurations are not a finding."
+    recommendation:
+      de: ["Zeitplan der Protection Domain prüfen und fortsetzen.", "Verbindung zur Remote Site prüfen (Adresse, Port 2020, Netzwerk, Zugangsdaten).", "Ausstehende Replikationen im Prism Element beobachten.", "Migration auf Protection Policies erwägen."]
+      en: ["Check and resume the schedule of the protection domain.", "Check the connection to the remote site (address, port 2020, network, credentials).", "Watch pending replications in Prism Element.", "Consider migrating to protection policies."]
+    sources: ["v2.0 protection_domains (cron_schedules, schedules_suspended, replication_links, pending/ongoing replications)"]
+    eval:
+      type: entities
+      source: "c.legacyDr.protectionDomains.filter(function(x){ return x.active && x.vmIds && x.vmIds.length > 0; })"
+      match: "lpdProblem(x, p) !== null"
+      crit_match: "lpdProblem(x, p) !== null && lpdProblem(x, p).sev === 'crit'"
+      label: "x.name + ' (' + lpdProblem(x, p).text + ')'"
+    params: { on_match: warn, x_warn_factor: 2, x_crit_factor: 4 }
+  - id: dp.backup-software
+    scope: cluster
+    severity: medium
+    title: { de: "Backup-Software", en: "Backup software" }
+    expected: { de: "Backup-Lösung vorhanden und dokumentiert", en: "Backup solution in place and documented" }
+    description:
+      de: "Ob eine unabhängige Backup-Lösung (zusätzlich zu Snapshots/Replikation) eingesetzt wird, kann nicht automatisch ermittelt werden und ist im Review zu bewerten."
+      en: "Whether an independent backup solution (in addition to snapshots/replication) is used cannot be determined automatically and must be assessed in the review."
+    recommendation:
+      de: ["Eingesetzte Backup-Software und Abdeckung dokumentieren.", "3-2-1-Regel prüfen (inkl. Offsite-/Offline-Kopie)."]
+      en: ["Document the backup software in use and its coverage.", "Verify the 3-2-1 rule (including an offsite/offline copy)."]
+    sources: ["manuell"]
+    eval: { type: manual }
+
+  - id: dp.backup-status
+    scope: cluster
+    severity: high
+    legacy: ["Backup Status"]
+    title: { de: "Backup-Status und letzter erfolgreicher Backup", en: "Backup status and last successful backup" }
+    expected: { de: "Backups laufen erfolgreich, kritische Systeme abgedeckt", en: "Backups run successfully, critical systems covered" }
+    description:
+      de: "Es wurden fehlgeschlagene Sicherungen, längere Backup-Ausfälle oder nicht geschützte Systeme festgestellt. Dadurch kann die Wiederherstellbarkeit von Daten und Workloads im Fehlerfall nicht gewährleistet werden."
+      en: "Failed backups, longer backup outages or unprotected systems were found. Recoverability of data and workloads in case of failure cannot be guaranteed."
+    recommendation:
+      de: ["Fehlgeschlagene Backup-Jobs analysieren und beheben.", "Backup-Abdeckung aller kritischen Systeme sicherstellen.", "Wiederherstellungstests regelmäßig durchführen.", "Backup-Monitoring etablieren."]
+      en: ["Analyse and fix failed backup jobs.", "Ensure backup coverage of all critical systems.", "Perform restore tests regularly.", "Establish backup monitoring."]
+    sources: ["manuell (Backup-Software)"]
+    eval: { type: manual }
+
+  - id: dp.restore-test
+    scope: cluster
+    severity: medium
+    title: { de: "Restore-Test", en: "Restore test" }
+    expected: { de: "Restore-Test in den letzten 12 Monaten dokumentiert", en: "Restore test documented within the last 12 months" }
+    description:
+      de: "Ob Wiederherstellungen regelmäßig getestet und dokumentiert werden, kann nicht automatisch ermittelt werden und ist im Review zu bewerten."
+      en: "Whether restores are tested and documented regularly cannot be determined automatically and must be assessed in the review."
+    recommendation:
+      de: ["Restore-Tests mindestens jährlich durchführen und dokumentieren.", "Ergebnisse (Dauer, Erfolg) mit RTO/RPO abgleichen."]
+      en: ["Perform and document restore tests at least annually.", "Compare results (duration, success) with RTO/RPO."]
+    sources: ["manuell"]
+    eval: { type: manual }
