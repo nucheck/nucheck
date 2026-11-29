@@ -40,3 +40,7 @@ A single Prism Element is an environment with exactly one cluster and counts as 
 - If more is connected than allowed, **new runs do not start** until it fits again or the license has been renewed. Nothing is deleted.
 - Checks of modules that are no longer licensed are not executed in new runs. Older results are kept.
 - In service provider mode the number is never limited. If the service provider license runs out, the receiver accepts no more deliveries (the collectors buffer and deliver after the renewal), and new customers cannot be created.
+
+## 5. Terms of use
+
+Anyone may use the community edition, privately and commercially. Passing it on, selling, renting and modifying it are not permitted. The container images may be mirrored unchanged to your own registries for your own use. The full text is in the file `LICENSE.md` in the repository and in the application (sidebar “License”, sign-in page, Settings → About, in the collector in the footer). The licenses of the included third-party components are in `THIRD-PARTY-NOTICES.md` and in the image under `/licenses`.

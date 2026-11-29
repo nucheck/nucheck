@@ -40,3 +40,7 @@ Ein einzelnes Prism Element ist eine Umgebung mit genau einem Cluster und zählt
 - Ist dann mehr angebunden, als erlaubt ist, starten **neue Läufe nicht**, bis es wieder passt oder die Lizenz erneuert wurde. Es wird nichts gelöscht.
 - Prüfungen von Modulen, die nicht mehr lizenziert sind, laufen in neuen Läufen nicht mehr. Ältere Ergebnisse bleiben erhalten.
 - Im Systemhaus-Modus ist die Anzahl nie begrenzt. Läuft die Systemhaus-Lizenz ab, nimmt der Empfang keine Lieferungen mehr an (die Collectors puffern und liefern nach der Erneuerung nach), und neue Kunden lassen sich nicht anlegen.
+
+## 5. Nutzungsbedingungen
+
+Die Community-Variante darf jeder nutzen, privat und geschäftlich. Weitergeben, verkaufen, vermieten und verändern sind nicht erlaubt. Die Container-Images dürfen für die eigene Nutzung unverändert in eigene Registries gespiegelt werden. Der vollständige Text steht in der Datei `LICENSE.md` im Repository und in der Anwendung (Seitenleiste „Lizenz“, Anmeldeseite, Einstellungen → Über, im Collector in der Fußzeile). Die Lizenzen der enthaltenen Fremdkomponenten stehen in `THIRD-PARTY-NOTICES.md` und im Image unter `/licenses`.
