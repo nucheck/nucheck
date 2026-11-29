@@ -32,6 +32,7 @@ services:
       HC_PUBLIC_URL: ${HC_PUBLIC_URL:-}
       HC_INGEST_TRUST_PROXY: ${HC_INGEST_TRUST_PROXY:-false}
       HC_ENCRYPT_EXISTING: ${HC_ENCRYPT_EXISTING:-false}
+      HC_ACCEPT_TERMS: ${HC_ACCEPT_TERMS:-false}
       HC_SUPPORT_CONTACT: ${HC_SUPPORT_CONTACT:-}   # erscheint bei Problemen mit den Referenzdaten
       HC_TLS_CERT: ${HC_TLS_CERT:-}
       HC_TLS_KEY: ${HC_TLS_KEY:-}
