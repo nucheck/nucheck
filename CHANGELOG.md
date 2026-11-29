@@ -1,0 +1,37 @@
+# Änderungen
+
+Deutsch · [English](CHANGELOG.en.md)
+
+Die wichtigsten Änderungen je Version, die neueste zuerst. Die Versionen `0.1.0` bis `0.1.6` sind hier zusammengefasst.
+
+## 0.1.7
+
+Katalog `2026.11.28` (207 Prüfungen).
+
+- **Prüfungen im Ergebnis anpassen:** Im Ergebnis öffnet „Parameter & Regeln anpassen …“ dasselbe Fenster wie der Prüfkatalog, mit dem aktuellen Cluster, der Umgebung und dem Kunden schon gewählt.
+- **VMs von der NGT-Prüfung ausnehmen** (`vm.ngt`): Bei den betroffenen Objekten steht ein Haken je VM. Die Ausnahme gilt je Cluster (Standard) oder weiter gefasst.
+- **Interne Volume Groups** (von Nutanix oder Integrationen wie Kubernetes-CSI angelegt) zählen in `vm.unattached-vgs` und `vm.iscsi-no-chap` nicht mehr mit.
+- **Collector:** Die Liste der Lieferungen ist ab mehr als 5 Einträgen einklappbar. „Nächste Sammlung“ zeigt genau die im Zeitplan eingestellte Uhrzeit.
+- Hinweis: Die Angabe, ob eine Volume Group intern ist, liefert der Collector. Zentrale und Collectors auf `0.1.7` heben.
+
+## 0.1.0 bis 0.1.6
+
+### Health Check
+- Prüfkatalog mit Läufen, Bewertung (Score), Vergleich zwischen Läufen und PDF- oder Markdown-Bericht. Oberfläche, Hilfe und Berichte auf Deutsch und Englisch.
+- Die Version steht unten links in der Seitenleiste und unter Einstellungen → Über.
+- Katalog-Durchgang (`2026.11.24`): Alle Prüfungen wurden einzeln gegen eine Testumgebung durchgesehen, der Katalog hat 207 Prüfungen.
+  - **Neu:** Default-Passwort der Prism-Central-Konten (kritisch), letzter Job eines Recovery Plans (Test, Failover, Migration).
+  - **Geändert:** VM-Prüfungen zählen nur Gast-VMs. Bei CPU und RAM entscheidet der 30-Tage-Durchschnitt über „kritisch“, ein Spitzenwert allein ist höchstens eine Warnung. Prüfungen ohne Statistik melden „keine Daten“ statt „in Ordnung“. Werte erklären, was gezählt wurde.
+  - **Entfernt:** doppelte Lizenzprüfungen und zwei überholte Prüfungen.
+- Vier Sicherheitsprüfungen je Cluster (LDAPS, zweites Verzeichnis, lokale Benutzer, Client-Authentifizierung) benötigen die Rolle Super Admin. Mit Prism Viewer erscheinen sie als „nicht prüfbar“ (gewollt).
+- LCM je Cluster: Update-Quelle (Nutanix-Portal, Dark Site, Webserver), Auto-Inventory und NCC-Auto-Update.
+
+### Collector
+- Einmalig oder im Dauerbetrieb nach Zeitplan, Lieferung verschlüsselt und signiert, Registrierung mit Verbindungscode.
+- Einrichtungsseite `/setup` (zweisprachig, ohne Anmeldung): empfohlene Rollen für den Verbindungs-Benutzer in Prism Central.
+- Die Version steht in der Fußzeile.
+- **Behoben:** Mindestpause von 5 Minuten zwischen Lebenszeichen, VirtIO-Version und letzter Start, VM-Statistik (CPU-Ready, RAM) bei größeren Umgebungen, LCM-Updates mit Status `RECOMMENDED`, Benutzergruppen in Authorization Policies, NFS-Whitelist, IP-Whitelist, NGT „installiert“ statt „aktiviert“.
+
+### Dokumentation und Betrieb
+- Funktionsübersicht für Anwender, Anleitung zu Benutzer und Rolle in Prism Central, Anleitung zum Deployment.
+- Images für `amd64` und `arm64`.

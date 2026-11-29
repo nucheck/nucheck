@@ -68,6 +68,7 @@ Step by step, with certificate, update, backup and permanent operation of the co
 | [docs/en/prism-central-rolle.md](docs/en/prism-central-rolle.md) | User and role in Prism Central |
 | [docs/en/reference-data.md](docs/en/reference-data.md), [docs/en/lifecycle-data.md](docs/en/lifecycle-data.md) | Reference data (EOL, limits) |
 | [catalog/](catalog/) | Check catalog (YAML) and facts schema ([catalog/facts-schema.md](catalog/facts-schema.md)) |
+| [CHANGELOG.en.md](CHANGELOG.en.md) | Changes per version |
 | In the application: Help | Operation, separate for service provider and customer deployment (bilingual) |
 
 ## License and security

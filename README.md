@@ -68,6 +68,7 @@ Schritt für Schritt, mit Zertifikat, Update, Datensicherung und Dauerbetrieb de
 | [docs/prism-central-rolle.md](docs/prism-central-rolle.md) | Benutzer und Rolle in Prism Central |
 | [docs/reference-data.md](docs/reference-data.md), [docs/lifecycle-data.md](docs/lifecycle-data.md) | Referenzdaten (EOL, Grenzwerte) |
 | [catalog/](catalog/) | Prüfkatalog (YAML) und Fakten-Schema ([catalog/facts-schema.md](catalog/facts-schema.md)) |
+| [CHANGELOG.md](CHANGELOG.md) | Änderungen je Version |
 | In der Anwendung: Hilfe | Bedienung, getrennt für Systemhaus und Kundenumgebung (zweisprachig) |
 
 ## Lizenz und Sicherheit
