@@ -45,6 +45,7 @@ Daten liegen im Volume `/data` (Datenbank, Rohdaten, TLS-Zertifikat). Das Dateis
 | `HC_INGEST_LISTEN` | nein | aus | Adresse des **zweiten Listeners** für Collector-Lieferungen, z. B. `:8444`. Er bedient **nur** `/ingest/v1/…` (keine Oberfläche, keine Cookies). Nur im Systemhaus-Modus mit Lizenz und eingeschaltetem Empfang aktiv. Siehe Abschnitt 5 |
 | `HC_PUBLIC_URL` | nein | – | Startwert der öffentlichen Adresse, unter der Collectors liefern (z. B. `https://hc.example.com`). Die Einstellung in der Oberfläche hat Vorrang |
 | `HC_INGEST_TRUST_PROXY` | nein | `false` | `true`: Die Client-Adresse für die Begrenzung kommt aus `X-Forwarded-For` (nur hinter einem Reverse Proxy, der den Header setzt und überschreibt) |
+| `HC_ACCEPT_TERMS` | nein | `false` | `true`: Der Betreiber akzeptiert die Nutzungsbedingungen durch die Konfiguration, die Oberfläche fragt nicht danach (automatisierte Installationen). Sonst bestätigt beim ersten Anmelden ein Administrator die Nutzungsbedingungen |
 | `HC_ENCRYPT_EXISTING` | nein | `false` | `true`: Beim Start werden die **bereits vorhandenen** Health Checks verschlüsselt (neue Daten sind immer verschlüsselt). Vorher ein Backup anlegen. Alternativ in den Einstellungen mit Bestätigung. Siehe Abschnitt 6 |
 | `HC_SUPPORT_CONTACT` | nein | – | Kontakt, der bei Problemen mit den Referenzdaten angezeigt wird (z. B. E-Mail) |
 | `HC_LISTEN` | nein | `:8080` (Image: `:8443`) | Adresse und Port im Container |
