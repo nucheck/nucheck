@@ -4,6 +4,12 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.9
+
+**Changed**
+- `HC_ACCEPT_TERMS=true` now also applies to the collector (one-off and permanent mode): the interface then does not ask for the terms of use. Until now the variable only worked in the health check.
+- The images name the terms of use as their license.
+
 ## 0.1.8
 
 **New**

@@ -137,6 +137,7 @@ volumes:
 | Variable | Required | Default | Effect |
 |---|---|---|---|
 | `HC_COLLECTOR_MODE` | no | `once` | `once` (one-off collection) or `service` (permanent) |
+| `HC_ACCEPT_TERMS` | no | `false` | `true`: the operator accepts the terms of use by configuration and the interface does not ask for it. Otherwise the collector asks once per browser |
 | `HC_COLLECTOR_KEY` | in permanent mode | – | Key for stored credentials, base64 of exactly 32 bytes (`openssl rand -base64 32`) |
 | `HC_COLLECTOR_KEY_FILE` | alternatively | – | File with this key (Docker secret). If `HC_COLLECTOR_KEY` has no value, the file is read |
 | `HC_CONNECTION_CODE` | no | – | Connection code for an automatic registration at the first start (rollout without the interface) |
