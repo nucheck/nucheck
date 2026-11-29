@@ -1,0 +1,30 @@
+# Nutanix Health Check – Katalog
+# Kategorien in Report-Reihenfolge. Checks liegen in checks/<kategorie>.yaml.
+# Fakten-Struktur: facts-schema.md · Hilfsfunktionen: helpers.js
+
+version: "2026.11.28"
+
+categories:
+  # --- Cluster
+  - { id: resilience,      scope: cluster, order: 10,  title: { de: "Resilienz & Verfügbarkeit",   en: "Resilience & availability" } }
+  - { id: software,        scope: cluster, order: 20,  title: { de: "Software & Lifecycle",        en: "Software & lifecycle" } }
+  - { id: hardware,        scope: cluster, order: 30,  title: { de: "Hardware",                    en: "Hardware" } }
+  - { id: capacity,        scope: cluster, order: 40,  title: { de: "Kapazität & Performance",     en: "Capacity & performance" } }
+  - { id: storage,         scope: cluster, order: 50,  title: { de: "Storage-Container",           en: "Storage containers" } }
+  - { id: network,         scope: cluster, order: 60,  title: { de: "Netzwerk",                    en: "Network" } }
+  - { id: security,        scope: cluster, order: 70,  title: { de: "Security & Zugriff",          en: "Security & access" } }
+  - { id: monitoring,      scope: cluster, order: 80,  title: { de: "Monitoring & Betrieb",        en: "Monitoring & operations" } }
+  - { id: vm-hygiene,      scope: cluster, order: 90,  title: { de: "VM-Hygiene",                  en: "VM hygiene" } }
+  - { id: data-protection, scope: cluster, order: 100, title: { de: "Data Protection & DR",        en: "Data protection & DR" } }
+  - { id: ncc,             scope: cluster, order: 110, title: { de: "NCC-Ergebnisse",              en: "NCC results" } }
+  - { id: licensing,       scope: cluster, order: 120, title: { de: "Lizenzen & Support",          en: "Licensing & support" } }
+  - { id: limits,          scope: cluster, order: 130, title: { de: "Konfigurations-Maximums",     en: "Configuration maximums" } }
+  # --- Prism Central
+  - { id: pc-health,       scope: pc,      order: 200, title: { de: "Prism Central: Health & Kapazität", en: "Prism Central: health & capacity" } }
+  - { id: pc-software,     scope: pc,      order: 210, title: { de: "Prism Central: Software",            en: "Prism Central: software" } }
+  - { id: pc-security,     scope: pc,      order: 220, title: { de: "Prism Central: Security & Zugriff",  en: "Prism Central: security & access" } }
+  - { id: pc-services,     scope: pc,      order: 230, title: { de: "Prism Central: Netzwerk & Dienste",  en: "Prism Central: network & services" } }
+  - { id: pc-licensing,    scope: pc,      order: 240, title: { de: "Prism Central: Lizenzen",            en: "Prism Central: licensing" } }
+  - { id: pc-dr,           scope: pc,      order: 250, title: { de: "Prism Central: Backup & DR",         en: "Prism Central: backup & DR" } }
+  - { id: pc-operations,   scope: pc,      order: 260, title: { de: "Prism Central: Betrieb & Flow",      en: "Prism Central: operations & Flow" } }
+  - { id: pc-limits,       scope: pc,      order: 270, title: { de: "Prism Central: Konfigurations-Maximums", en: "Prism Central: configuration maximums" } }

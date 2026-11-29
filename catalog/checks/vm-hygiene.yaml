@@ -1,0 +1,300 @@
+# VM-Hygiene (Cluster). Eval-Typen siehe network.yaml.
+# Nur Gast-VMs (isGuestVm): Agent-VMs, Prism-Central-VM und Dienst-VMs sind ausgeschlossen.
+
+category: vm-hygiene
+checks:
+  - id: vm.old-snapshots
+    scope: cluster
+    severity: medium
+    title: { de: "Alte Snapshots", en: "Old snapshots" }
+    expected: { de: "Keine Snapshots älter als 7 Tage", en: "No snapshots older than 7 days" }
+    description:
+      de: "Bei mehreren VMs existieren Snapshots, die älter als der Schwellwert sind. Alte Snapshots belegen Speicherplatz, verschlechtern die Performance und werden häufig vergessen."
+      en: "Several VMs have snapshots older than the threshold. Old snapshots consume capacity, degrade performance and are often forgotten."
+    recommendation:
+      de: ["Nicht mehr benötigte Snapshots löschen.", "Für Schutzzwecke Protection Policies statt manueller Snapshots verwenden.", "Snapshot-Nutzung dokumentieren und regelmäßig prüfen."]
+      en: ["Delete snapshots that are no longer required.", "Use protection policies instead of manual snapshots for protection.", "Document and review snapshot usage regularly."]
+    sources: ["v4:dataprotection recovery-points", "v2 snapshots"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.oldestSnapshot; })"
+      match: "daysSince(x.oldestSnapshot) > p.x_max_days"
+      label: "x.name + tr(' (ältester Snapshot ', ' (oldest snapshot ') + daysSince(x.oldestSnapshot) + tr(' Tage)', ' days)')"
+    params: { warn_above: 0, x_max_days: 7 }
+
+  - id: vm.ngt
+    scope: cluster
+    severity: medium
+    title: { de: "Nutanix Guest Tools (NGT)", en: "Nutanix Guest Tools (NGT)" }
+    expected: { de: "NGT installiert, aktuell und erreichbar (eingeschaltete VMs)", en: "NGT installed, current and reachable (powered-on VMs)" }
+    description:
+      de: "Bei eingeschalteten VMs fehlt NGT, ist veraltet oder nicht erreichbar. Ohne aktuelle NGT sind applikationskonsistente Snapshots, VSS-Integration und Guest-Informationen eingeschränkt. VMs, die bewusst ohne NGT laufen (Appliances, Kubernetes-Knoten, Nested-Labore), lassen sich über den Parameter „x_exclude_vms“ (Namen, durch Komma getrennt, * als Platzhalter) in einer Anpassung je Umgebung oder Cluster ausnehmen."
+      en: "NGT is missing, outdated or unreachable on powered-on VMs. Without current NGT, application-consistent snapshots, VSS integration and guest information are limited. VMs that deliberately run without NGT (appliances, Kubernetes nodes, nested labs) can be excluded with the parameter “x_exclude_vms” (names separated by commas, * as wildcard) in an override per environment or cluster."
+    recommendation:
+      de: ["NGT auf betroffenen VMs installieren bzw. aktualisieren.", "Kommunikation zwischen VM und CVM (Port 2074) prüfen.", "NGT-Rollout in Betriebsprozesse und VM-Templates aufnehmen."]
+      en: ["Install or update NGT on the affected VMs.", "Verify VM-to-CVM communication (port 2074).", "Include the NGT rollout in operating processes and VM templates."]
+    sources: ["v4:vmm guest-tools", "v3 ngt_state"]
+    eval:
+      when: "vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
+      type: entities
+      source: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON' && !nameListed(p.x_exclude_vms, x.name); }); return (l.length === 0 || l.some(function(x){ return x.ngt !== undefined; })) ? l.filter(function(x){ return x.ngt !== undefined; }).map(function(x){ return x.ngt === null ? { name: x.name, ngt: { installed: false, reachable: false } } : x; }) : null; })()"
+      match: "!x.ngt.installed || !x.ngt.reachable || (x.ngt.availableVersion && x.ngt.version && verCmp(x.ngt.version, x.ngt.availableVersion) < 0)"
+      key: "x.name"
+      exclude_param: x_exclude_vms
+      label: "x.name + ' (' + (!x.ngt.installed ? tr('NGT fehlt', 'NGT missing') : (!x.ngt.reachable ? tr('nicht erreichbar', 'not reachable') : tr('veraltet: ', 'outdated: ') + x.ngt.version)) + ')'"
+    params: { warn_pct_above: 10, crit_pct_above: 50, x_exclude_vms: "" }
+
+  - id: vm.virtio-outdated
+    scope: cluster
+    severity: low
+    title: { de: "VirtIO-Treiber veraltet", en: "VirtIO drivers outdated" }
+    expected: { de: "VirtIO-Treiber auf aktuellem Stand", en: "VirtIO drivers up to date" }
+    description:
+      de: "Auf mehreren VMs sind veraltete VirtIO-Treiber installiert. Das kann zu Performance-, Stabilitäts- und Kompatibilitätsproblemen bei Disk- und Netzwerk-I/O führen."
+      en: "Several VMs run outdated VirtIO drivers. This can cause performance, stability and compatibility issues for disk and network I/O."
+    recommendation:
+      de: ["VirtIO-Treiber auf die aktuelle Nutanix-VirtIO-Version aktualisieren.", "Aktualisierung bevorzugt über NGT bzw. Wartungsfenster durchführen."]
+      en: ["Update the VirtIO drivers to the current Nutanix VirtIO version.", "Preferably update via NGT or during a maintenance window."]
+    sources: ["v4:vmm installedVirtioVersion"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.virtioVersion; })"
+      match: "verCmp(x.virtioVersion, p.x_min_version) < 0"
+      label: "x.name + ' (VirtIO ' + x.virtioVersion + ')'"
+    params: { warn_above: 0, x_min_version: "1.2.3" }
+
+  - id: vm.iso-mounted
+    scope: cluster
+    severity: low
+    title: { de: "Gemountete ISO-Images", en: "Mounted ISO images" }
+    expected: { de: "Keine ISO an eingeschalteten VMs", en: "No ISO mounted on powered-on VMs" }
+    description:
+      de: "Bei eingeschalteten VMs sind ISO-Images gemountet. Dies verhindert teilweise Live-Migrationen, kann Boot-Probleme verursachen und bindet Images unnötig."
+      en: "ISO images are mounted on powered-on VMs. This can block live migration, cause boot problems and needlessly ties up images."
+    recommendation:
+      de: ["Nicht mehr benötigte ISO-Images auswerfen.", "ISO-Mounts nach Installationen standardmäßig entfernen."]
+      en: ["Eject ISO images that are no longer required.", "Remove ISO mounts as standard after installations."]
+    sources: ["v4:vmm isIsoInserted", "v3 iso_mount_state"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON'; })"
+      match: "x.isoMounted === true"
+      label: "x.name"
+    params: { warn_above: 0 }
+
+  - id: vm.long-powered-off
+    scope: cluster
+    severity: low
+    title: { de: "Lange ausgeschaltete VMs", en: "Long powered-off VMs" }
+    expected: { de: "Keine VMs länger als 30 Tage ausgeschaltet", en: "No VMs powered off for more than 30 days" }
+    description:
+      de: "Mehrere VMs sind seit längerer Zeit ausgeschaltet. Sie belegen weiterhin Speicherplatz und Lizenzen und werden oft nicht mehr gepflegt oder gepatcht."
+      en: "Several VMs have been powered off for a long time. They still consume capacity and licences and are often no longer maintained or patched."
+    recommendation:
+      de: ["Verwendungszweck der VMs klären.", "Nicht benötigte VMs archivieren oder löschen.", "Lebenszyklus für VMs definieren."]
+      en: ["Clarify the purpose of these VMs.", "Archive or delete VMs that are not needed.", "Define a lifecycle process for VMs."]
+    sources: ["v4:vmm powerState, updateTime"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'OFF' && x.updateTime; })"
+      match: "daysSince(x.updateTime) > p.x_max_days"
+      label: "x.name + tr(' (aus seit ca. ', ' (off for approx. ') + daysSince(x.updateTime) + tr(' Tagen)', ' days)')"
+    params: { warn_above: 0, x_max_days: 30 }
+
+  - id: vm.long-uptime
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Lange VM-Laufzeit (Uptime)", en: "Long VM uptime" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Einige VMs laufen seit mehr als 180 Tagen ohne Neustart. Dies ist ein Hinweis auf fehlende Betriebssystem-Updates."
+      en: "Some VMs have been running for more than 180 days without a reboot. This indicates missing operating system updates."
+    recommendation:
+      de: ["Patch-Stand der betroffenen VMs prüfen.", "Regelmäßige Wartungsfenster für Neustarts einplanen."]
+      en: ["Check the patch level of the affected VMs.", "Plan regular maintenance windows for reboots."]
+    sources: ["v4:vmm lastBootupTime"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON' && x.lastBoot; })"
+      match: "daysSince(x.lastBoot) > p.x_max_days"
+      label: "x.name + ' (' + daysSince(x.lastBoot) + tr(' Tage)', ' days)')"
+    params: { on_match: info, x_max_days: 180 }
+
+  - id: vm.windows-uefi
+    scope: cluster
+    severity: medium
+    title: { de: "Windows 11 / Server 2022+ Boot-Konfiguration", en: "Windows 11 / Server 2022+ boot configuration" }
+    expected: { de: "UEFI (Win 11 zusätzlich Secure Boot und vTPM)", en: "UEFI (Win 11 additionally Secure Boot and vTPM)" }
+    description:
+      de: "Windows 11 bzw. Windows Server 2022 und neuer laufen auf VMs ohne die empfohlene Boot-Konfiguration (UEFI, Secure Boot, vTPM). Dies kann Support- und Sicherheitsfunktionen einschränken."
+      en: "Windows 11 or Windows Server 2022 and newer run on VMs without the recommended boot configuration (UEFI, Secure Boot, vTPM). This can limit support and security features."
+    recommendation:
+      de: ["VMs auf UEFI mit Secure Boot umstellen bzw. neu erstellen.", "vTPM für Windows 11 aktivieren.", "Neue VMs aus korrekt konfigurierten Templates erzeugen."]
+      en: ["Convert or recreate the VMs with UEFI and Secure Boot.", "Enable vTPM for Windows 11.", "Create new VMs from correctly configured templates."]
+    sources: ["v4:vmm guestOsFullName, bootConfig, vtpmConfig"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.guestOs && x.bootType; })"
+      match: "(/Windows 11/i.test(x.guestOs) && (x.bootType !== 'SECURE_BOOT' || !x.vtpm)) || (/Server 202[2-9]/i.test(x.guestOs) && x.bootType === 'LEGACY')"
+      label: "x.name + ' (' + x.guestOs + ', ' + x.bootType + (x.vtpm ? ', vTPM' : tr(', kein vTPM', ', no vTPM')) + ')'"
+    params: { warn_above: 0 }
+
+  - id: vm.cpu-ready
+    scope: cluster
+    severity: medium
+    title: { de: "CPU-Ready (Undersizing)", en: "CPU ready (undersizing)" }
+    expected: { de: "CPU-Ready unter 5 %", en: "CPU ready below 5 %" }
+    description:
+      de: "Einzelne VMs warten auffällig lange auf CPU-Zeit. Das deutet auf CPU-Überbuchung oder zu viele vCPUs je VM hin und führt zu Performanceeinbußen."
+      en: "Some VMs wait noticeably long for CPU time. This indicates CPU overcommitment or too many vCPUs per VM and causes performance degradation."
+    recommendation:
+      de: ["vCPU-Anzahl der betroffenen VMs reduzieren.", "VMs auf weniger ausgelastete Hosts verteilen.", "CPU-Kapazität des Clusters prüfen."]
+      en: ["Reduce the vCPU count of the affected VMs.", "Distribute VMs to less loaded hosts.", "Review the cluster's CPU capacity."]
+    sources: ["v4:vmm stats hypervisorCpuReadyTimePpm"]
+    eval:
+      when: "vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
+      type: entities
+      source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.cpuReadyPct !== undefined && x.cpuReadyPct !== null; }); return l.length ? l : null; })()"
+      match: "x.cpuReadyPct > p.x_max_pct"
+      label: "x.name + ' (' + x.cpuReadyPct + ' % Ready, ' + x.vcpus + ' vCPU)'"
+    params: { warn_above: 0, x_max_pct: 5 }
+
+  - id: vm.memory-pressure
+    scope: cluster
+    severity: medium
+    title: { de: "Speicherdruck / Swap", en: "Memory pressure / swap" }
+    expected: { de: "Keine VMs mit Swap-Aktivität bei hoher RAM-Auslastung (über 70 %) oder RAM-Auslastung über 90 %", en: "No VMs with swap activity at high memory usage (above 70 %) or memory usage above 90 %" }
+    description:
+      de: "Einzelne VMs zeigen an mehreren Tagen Swap-Aktivität bei hoher durchschnittlicher Speicherauslastung oder eine dauerhaft sehr hohe Speicherauslastung. Dies deutet auf zu knapp bemessenen Arbeitsspeicher hin. Swap-Aktivität allein (zum Beispiel das normale Auslagern unter Windows) zählt nicht."
+      en: "Some VMs show swap activity on several days together with high average memory usage, or permanently very high memory usage. This indicates insufficient memory sizing. Swap activity alone (for example normal paging on Windows) does not count."
+    recommendation:
+      de: ["Arbeitsspeicher der betroffenen VMs erhöhen.", "Speicherverbrauch der Anwendungen analysieren."]
+      en: ["Increase the memory of the affected VMs.", "Analyse the memory consumption of the applications."]
+    sources: ["v4:vmm stats memoryUsagePpm, swap"]
+    eval:
+      when: "vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
+      type: entities
+      source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.swapActivity !== undefined || (x.memUsagePct !== undefined && x.memUsagePct !== null); }); return l.length ? l : null; })()"
+      match: "(x.swapDays !== undefined && x.swapDays >= p.x_min_swap_days && (x.memUsagePct === undefined || x.memUsagePct === null || x.memUsagePct > p.x_swap_mem_pct)) || x.memUsagePct > p.x_max_pct"
+      label: "x.name + ' (' + (x.swapDays >= p.x_min_swap_days ? tr('Swap an ', 'Swap on ') + x.swapDays + tr(' Tagen', ' days') : '') + (x.memUsagePct !== undefined && x.memUsagePct !== null ? ' RAM Ø ' + x.memUsagePct + ' %' : '') + ')'"
+    params: { warn_above: 0, x_max_pct: 90, x_min_swap_days: 3, x_swap_mem_pct: 70 }
+
+  - id: vm.oversized
+    scope: cluster
+    severity: low
+    title: { de: "Überdimensionierte VMs", en: "Oversized VMs" }
+    expected: { de: "vCPUs entsprechen der tatsächlichen Last", en: "vCPUs match the actual load" }
+    description:
+      de: "Mehrere VMs haben deutlich mehr vCPUs als sie nutzen. Überdimensionierung erhöht CPU-Ready und verschwendet Cluster-Ressourcen."
+      en: "Several VMs have significantly more vCPUs than they use. Oversizing increases CPU ready and wastes cluster resources."
+    recommendation:
+      de: ["vCPU-Anzahl anhand der Lastdaten reduzieren.", "Right-Sizing regelmäßig durchführen."]
+      en: ["Reduce the vCPU count based on load data.", "Perform right-sizing regularly."]
+    sources: ["v4:vmm stats", "v3 overprovisioned_vm_num"]
+    eval:
+      when: "vmsOn(c).length > 0 || !c.vms"
+      when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
+      type: entities
+      source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.cpuPeakPct !== undefined && x.cpuPeakPct !== null; }); return l.length ? l.filter(function(x){ return x.vcpus >= p.x_min_vcpus; }) : null; })()"
+      match: "x.cpuPeakPct < p.x_max_peak_pct"
+      label: "x.name + ' (' + x.vcpus + ' vCPU, Peak ' + x.cpuPeakPct + ' %)'"
+    params: { warn_above: 0, x_min_vcpus: 4, x_max_peak_pct: 20 }
+
+  - id: vm.pinning-passthrough
+    scope: cluster
+    severity: medium
+    title: { de: "CPU-Passthrough, Hard-Pinning, Memory-Overcommit", en: "CPU passthrough, hard pinning, memory overcommit" }
+    expected: { de: "Keine VMs mit migrationsbehindernden Einstellungen", en: "No VMs with migration-blocking settings" }
+    description:
+      de: "Einzelne VMs verwenden CPU-Passthrough, vCPU-Hard-Pinning oder Memory-Overcommit. Diese Einstellungen können Live-Migrationen, Wartungen und HA-Neustarts blockieren oder einschränken."
+      en: "Some VMs use CPU passthrough, vCPU hard pinning or memory overcommit. These settings can block or limit live migration, maintenance and HA restarts."
+    recommendation:
+      de: ["Notwendigkeit der Einstellungen je VM prüfen.", "Wo möglich auf Standardkonfiguration zurückstellen.", "Ausnahmen dokumentieren und HA-Verhalten testen."]
+      en: ["Verify the need for these settings per VM.", "Revert to the default configuration where possible.", "Document exceptions and test HA behaviour."]
+    sources: ["v4:vmm cpuPassthroughEnabled, vcpuHardPinning, memoryOvercommit"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x); })"
+      match: "x.cpuPassthrough === true || x.vcpuHardPinning === true || x.memoryOvercommit === true"
+      label: "x.name + ' (' + [x.cpuPassthrough ? 'CPU-Passthrough' : '', x.vcpuHardPinning ? 'Hard-Pinning' : '', x.memoryOvercommit ? 'Memory-Overcommit' : ''].filter(function(s){ return s; }).join(', ') + ')'"
+    params: { warn_above: 0 }
+
+  - id: vm.affinity-violations
+    scope: cluster
+    severity: low
+    title: { de: "Affinity-Verletzungen", en: "Affinity violations" }
+    expected: { de: "Keine VM-Host-/VM-VM-Affinity-Verletzungen", en: "No VM-host / VM-VM affinity violations" }
+    description:
+      de: "Bei einzelnen VMs werden definierte Affinity- bzw. Anti-Affinity-Regeln aktuell verletzt. Redundante VM-Paare können dadurch auf demselben Host laufen."
+      en: "Defined affinity or anti-affinity rules are currently violated for some VMs. Redundant VM pairs may therefore run on the same host."
+    recommendation:
+      de: ["VMs gemäß Regeln auf passende Hosts migrieren.", "Affinity-Regeln auf Aktualität prüfen."]
+      en: ["Migrate VMs to suitable hosts according to the rules.", "Review the affinity rules for relevance."]
+    sources: ["v4:vmm vm-host-affinity-policies, compliance state"]
+    eval:
+      type: entities
+      source: "c.vms.filter(function(x){ return isGuestVm(x) && x.affinityViolation !== undefined && x.affinityViolation !== null; })"
+      match: "x.affinityViolation === true"
+      label: "x.name"
+    params: { warn_above: 0 }
+
+  - id: vm.unused-images
+    scope: cluster
+    severity: low
+    title: { de: "Ungenutzte Images", en: "Unused images" }
+    expected: { de: "Keine ungenutzten Images", en: "No unused images" }
+    description:
+      de: "Im Image Service liegen Images, die von keiner VM verwendet werden. Sie belegen Speicherplatz und erschweren die Übersicht."
+      en: "The image service contains images that are not used by any VM. They consume capacity and obscure the overview."
+    recommendation:
+      de: ["Nicht mehr benötigte Images löschen.", "Image-Bestand regelmäßig bereinigen."]
+      en: ["Delete images that are no longer needed.", "Clean up the image inventory regularly."]
+    sources: ["v4:vmm images", "v3 images"]
+    eval:
+      type: entities
+      source: "c.images"
+      match: "x.inUse === false"
+      label: "x.name + ' (' + bytes(x.sizeBytes) + ')'"
+    params: { on_match: info }
+
+  - id: vm.unattached-vgs
+    scope: cluster
+    severity: low
+    title: { de: "Nicht angehängte Volume Groups", en: "Unattached volume groups" }
+    expected: { de: "Keine verwaisten Volume Groups", en: "No orphaned volume groups" }
+    description:
+      de: "Es existieren Volume Groups, die keiner VM und keinem externen Initiator zugeordnet sind. Sie belegen Speicherplatz und sind häufig Überreste gelöschter Systeme. Interne Volume Groups (von Nutanix oder Integrationen wie Kubernetes-CSI angelegt) werden nicht gezählt."
+      en: "Volume groups exist that are attached to neither a VM nor an external initiator. They consume capacity and are often leftovers of deleted systems. Internal volume groups (created by Nutanix or integrations such as Kubernetes CSI) are not counted."
+    recommendation:
+      de: ["Verwendung der Volume Groups klären.", "Verwaiste Volume Groups nach Freigabe löschen."]
+      en: ["Clarify the use of the volume groups.", "Delete orphaned volume groups after approval."]
+    sources: ["v4:volumes volume-groups usageType"]
+    eval:
+      type: entities
+      source: "c.volumeGroups ? c.volumeGroups.filter(function(x){ return !x.internal; }) : c.volumeGroups"
+      match: "x.attached === false"
+      label: "x.name"
+    params: { warn_above: 0 }
+
+  - id: vm.iscsi-no-chap
+    scope: cluster
+    severity: medium
+    title: { de: "Externer iSCSI-Zugriff ohne CHAP", en: "External iSCSI access without CHAP" }
+    expected: { de: "CHAP bei allen extern erreichbaren Volume Groups", en: "CHAP on all externally accessible volume groups" }
+    description:
+      de: "Volume Groups mit externem iSCSI-Zugriff sind ohne CHAP-Authentifizierung konfiguriert. Dadurch können unberechtigte Initiatoren auf die Daten zugreifen. Interne Volume Groups (von Nutanix oder Integrationen wie Kubernetes-CSI angelegt) werden nicht gezählt."
+      en: "Volume groups with external iSCSI access are configured without CHAP authentication. Unauthorised initiators could access the data. Internal volume groups (created by Nutanix or integrations such as Kubernetes CSI) are not counted."
+    recommendation:
+      de: ["CHAP-Authentifizierung für externe Volume Groups aktivieren.", "Zugriff zusätzlich über Client-IP-Whitelists beschränken."]
+      en: ["Enable CHAP authentication for external volume groups.", "Additionally restrict access via client IP allow lists."]
+    sources: ["v4:volumes volume-groups enabledAuthentications"]
+    eval:
+      type: entities
+      source: "c.volumeGroups ? c.volumeGroups.filter(function(x){ return !x.internal; }) : c.volumeGroups"
+      match: "x.external === true && x.chap === false"
+      label: "x.name"
+    params: { warn_above: 0 }

@@ -1,0 +1,143 @@
+# Storage-Container (Cluster). Format siehe network.yaml.
+# Systemcontainer (internal) werden nicht bewertet.
+
+category: storage
+checks:
+  - id: sto.compression
+    scope: cluster
+    severity: low
+    title: { de: "Kompression der Storage-Container", en: "Storage container compression" }
+    expected: { de: "Kompression auf allen Containern aktiv", en: "Compression enabled on all containers" }
+    description:
+      de: "Auf mindestens einem Storage-Container ist die Kompression deaktiviert. Dadurch wird nutzbare Kapazität verschenkt, ohne dass dies in der Regel durch Performancevorteile gerechtfertigt ist."
+      en: "Compression is disabled on at least one storage container. Usable capacity is wasted, usually without a performance benefit that would justify it."
+    recommendation:
+      de: ["Kompression auf den betroffenen Containern aktivieren.", "Ausnahmen (z. B. bereits komprimierte Daten) dokumentieren."]
+      en: ["Enable compression on the affected containers.", "Document exceptions (e.g. already compressed data)."]
+    sources: ["v4:storage storage-containers", "v1 containers"]
+    eval:
+      type: entities
+      source: "c.containers.filter(function(x){ return !x.internal; })"
+      match: "x.compression === false"
+      label: "x.name + (x.usedBytes ? ' (' + bytes(x.usedBytes) + tr(' belegt)', ' used)') : '')"
+    params: { on_match: warn }
+
+  - id: sto.savings-potential
+    scope: cluster
+    severity: low
+    title: { de: "Ungenutztes Einsparpotenzial", en: "Unused savings potential" }
+    expected: { de: "Einsparpotenzial je Container höchstens 20 %", en: "Savings potential per container at most 20 %" }
+    description:
+      de: "Auf mindestens einem Container besteht ein erhebliches ungenutztes Einsparpotenzial durch Kompression, Deduplizierung oder Erasure Coding. Kapazität wird nicht effizient genutzt."
+      en: "At least one container has considerable unused savings potential from compression, deduplication or erasure coding. Capacity is not used efficiently."
+    recommendation:
+      de: ["Datenreduktionsfunktionen (Kompression, Dedup, Erasure Coding) für die betroffenen Container prüfen und aktivieren.", "Auswirkungen auf die Performance vorab bewerten."]
+      en: ["Review and enable data reduction features (compression, dedup, erasure coding) for the affected containers.", "Assess the performance impact beforehand."]
+    sources: ["v1 containers.potentialSavingsPct"]
+    eval:
+      type: entities
+      source: "c.containers.filter(function(x){ return !x.internal; })"
+      match: "x.potentialSavingsPct !== null && x.potentialSavingsPct !== undefined && x.potentialSavingsPct > p.x_warn_pct"
+      label: "x.name + ' (' + x.potentialSavingsPct + ' %)'"
+    params: { on_match: warn, x_warn_pct: 20 }
+
+  - id: sto.dedup-ec
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Deduplizierung und Erasure Coding", en: "Deduplication and erasure coding" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt je Container, ob Deduplizierung und Erasure Coding aktiviert sind. Der Nutzen hängt stark von Workload und Cluster-Größe ab."
+      en: "Shows per container whether deduplication and erasure coding are enabled. The benefit depends heavily on workload and cluster size."
+    recommendation:
+      de: ["Dedup und Erasure Coding nur gezielt für passende Workloads einsetzen."]
+      en: ["Use dedup and erasure coding selectively for suitable workloads."]
+    sources: ["v4:storage storage-containers", "v1 containers"]
+    eval:
+      type: value
+      value: "(function(){ var l = c.containers.filter(function(x){ return !x.internal; }); var min = c.redundancyFactor >= 3 ? 6 : 4; var note = (c.numNodes && c.numNodes < min && !l.some(function(x){ return x.erasureCode; })) ? tr('; EC erst ab ', '; EC needs at least ') + min + tr(' Nodes möglich (Cluster: ', ' nodes (cluster: ') + c.numNodes + ')' : ''; return l.map(function(x){ var d = x.onDiskDedup && x.onDiskDedup !== 'OFF' ? tr('Dedup an (Festplatte)', 'dedup on (on-disk)') : (x.cacheDedup && x.cacheDedup !== 'OFF' ? tr('Dedup an (Cache)', 'dedup on (cache)') : tr('Dedup aus', 'dedup off')); return x.name + ': ' + d + ', ' + (x.erasureCode ? tr('EC an', 'EC on') : tr('EC aus', 'EC off')); }).join('; ') + note; })()"
+
+  - id: sto.rf-consistency
+    scope: cluster
+    severity: medium
+    title: { de: "Replikationsfaktor der Container", en: "Container replication factor" }
+    expected: { de: "Alle Container mit dem Replikationsfaktor des Clusters", en: "All containers use the cluster's replication factor" }
+    description:
+      de: "Mindestens ein Container verwendet einen anderen Replikationsfaktor als das Cluster. Ein niedrigerer Faktor reduziert die Ausfallsicherheit der enthaltenen Daten."
+      en: "At least one container uses a different replication factor than the cluster. A lower factor reduces the resilience of the data it holds."
+    recommendation:
+      de: ["Replikationsfaktor der betroffenen Container prüfen.", "Abweichungen nur mit dokumentierter Begründung zulassen."]
+      en: ["Review the replication factor of the affected containers.", "Allow deviations only with a documented reason."]
+    sources: ["v4:storage storage-containers", "v1 containers.replicationFactor"]
+    eval:
+      type: entities
+      source: "c.containers.filter(function(x){ return !x.internal && x.rf !== null && x.rf !== undefined; })"
+      match: "x.rf !== c.redundancyFactor"
+      label: "x.name + ' (RF' + x.rf + tr(', Cluster RF', ', cluster RF') + c.redundancyFactor + ')'"
+    params: { on_match: warn }
+
+  - id: sto.rf1
+    scope: cluster
+    severity: medium
+    title: { de: "RF1-Container", en: "RF1 containers" }
+    expected: { de: "RF1-Container nicht aktiviert", en: "RF1 containers not enabled" }
+    description:
+      de: "Die Erstellung von Containern mit Replikationsfaktor 1 ist aktiviert. Daten auf solchen Containern haben keinerlei Redundanz und gehen beim Ausfall eines Nodes oder einer Disk verloren."
+      en: "Creating containers with replication factor 1 is enabled. Data on such containers has no redundancy and is lost if a node or disk fails."
+    recommendation:
+      de: ["RF1-Containerfunktion deaktivieren, sofern nicht zwingend benötigt.", "Vorhandene RF1-Container auf ihren Nutzen prüfen."]
+      en: ["Disable the RF1 container feature unless strictly required.", "Review the purpose of existing RF1 containers."]
+    sources: ["v1 cluster.enableRf1Container", "v4:clustermgmt isRf1Enabled"]
+    eval:
+      type: value
+      value: "c.rf1Enabled"
+    params: { expect: false, else: warn }
+
+  - id: sto.nfs-whitelist
+    scope: cluster
+    severity: medium
+    title: { de: "NFS-Whitelist", en: "NFS whitelist" }
+    expected: { de: "Keine Freigabe für 0.0.0.0/0 oder sehr große Netze", en: "No access for 0.0.0.0/0 or very large networks" }
+    description:
+      de: "Die globale NFS-Whitelist oder die Whitelist eines Containers erlaubt sehr breite Netze. Dadurch können unbeabsichtigt Systeme außerhalb des Clusters auf Container-Daten zugreifen."
+      en: "The global NFS whitelist or a container whitelist allows very broad networks. Systems outside the cluster may unintentionally access container data."
+    recommendation:
+      de: ["Whitelist auf die tatsächlich benötigten Hosts und Netze beschränken.", "Freigaben für 0.0.0.0/0 entfernen."]
+      en: ["Restrict the whitelist to the hosts and networks actually required.", "Remove entries for 0.0.0.0/0."]
+    sources: ["v1/v2 cluster.globalNfsWhitelist", "v1 containers.nfsWhitelist"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var g = c.security.nfsWhitelist;
+          if (g === null || g === undefined || c.containers === null || c.containers === undefined) return { status: 'unknown', reason: tr('keine Whitelist-Daten', 'no whitelist data') };
+          function broad(e){ var pre = cidrPrefix(e); return /^0\.0\.0\.0/.test(String(e)) || (pre !== null && pre < p.x_min_prefix); }
+          // a container list that only repeats the global one (inherited) is not listed again
+          var all = g.map(function(e){ return [tr('global', 'global'), e]; });
+          c.containers.forEach(function(k){ (k.nfsWhitelist || []).forEach(function(e){ if (k.nfsWhitelistInherited === true || g.indexOf(e) >= 0) return; all.push([k.name, e]); }); });
+          var bad = all.filter(function(x){ return broad(x[1]); }).map(function(x){ return x[0] + ' ' + x[1]; });
+          var set = all.map(function(x){ return x[0] + ' ' + x[1]; });
+          return { status: bad.length ? 'warn' : 'ok', value: bad.length ? join(bad, 5) : tr('keine breiten Freigaben', 'no broad exports') + (set.length ? ' (' + join(set, 5) + ')' : '') };
+        })()
+    params: { x_min_prefix: 16 }
+
+  - id: sto.marked-for-removal
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Container zum Entfernen markiert", en: "Containers marked for removal" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Mindestens ein Storage-Container ist zum Entfernen markiert. Der Entfernungsvorgang sollte abgeschlossen werden, damit Kapazität freigegeben wird."
+      en: "At least one storage container is marked for removal. The removal should be completed so that capacity is released."
+    recommendation:
+      de: ["Prüfen, warum der Container noch nicht entfernt wurde.", "Entfernungsvorgang abschließen."]
+      en: ["Check why the container has not been removed yet.", "Complete the removal."]
+    sources: ["v4:storage storage-containers.isMarkedForRemoval"]
+    eval:
+      type: entities
+      source: "c.containers.filter(function(x){ return !x.internal; })"
+      match: "x.markedForRemoval === true"
+      label: "x.name"
+    params: { on_match: info }

@@ -1,0 +1,339 @@
+# Prism Central – Sicherheit, Zugriff, Flow (PC-Scope).
+
+category: pc-security
+checks:
+  - id: pc.security.certificate
+    scope: pc
+    severity: high
+    legacy: ["PC Certificates"]
+    title: { de: "PC-Zertifikat", en: "PC certificate" }
+    expected: { de: "Gültiges Zertifikat einer vertrauenswürdigen CA, mind. 30 Tage Restlaufzeit", en: "Valid certificate from a trusted CA, at least 30 days remaining" }
+    description:
+      de: "Auf Prism Central wurde ein abgelaufenes, selbstsigniertes oder in Kürze ablaufendes Zertifikat festgestellt. Dies kann zu Warnmeldungen, Vertrauensproblemen und Einschränkungen bei Integrationen oder API-Verbindungen führen."
+      en: "An expired, self-signed or soon-to-expire certificate was found on Prism Central. This can cause warnings, trust issues and restrictions for integrations or API connections."
+    recommendation:
+      de: ["Zertifikate rechtzeitig erneuern.", "Zertifikate einer vertrauenswürdigen CA verwenden.", "Ablaufdaten regelmäßig überwachen.", "Zertifikatsmanagement dokumentieren."]
+      en: ["Renew certificates in time.", "Use certificates from a trusted CA.", "Monitor expiry dates regularly.", "Document certificate management."]
+    sources: ["v4:security certificates"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var c0 = pc.security && pc.security.certificate;
+          if (!c0) return { status: 'unknown', reason: tr('keine Zertifikatsdaten', 'no certificate data') };
+          var d = daysUntil(c0.notAfter);
+          if (d === null) return { status: 'unknown', reason: tr('Ablaufdatum unbekannt', 'expiry date unknown') };
+          var cn = c0.issuer && /CN=([^,]+)/.exec(String(c0.issuer));
+          var v = d + tr(' Tage', ' days') + (c0.selfSigned || c0.isNutanixDefault ? tr(', selbstsigniert/Default', ', self-signed/default') : (cn ? tr(', ausgestellt von ', ', issued by ') + cn[1] : ''));
+          if (d < 0) return { status: 'crit', value: tr('abgelaufen (', 'expired (') + v + ')' };
+          if (d < p.x_warn_days || c0.selfSigned || c0.isNutanixDefault) return { status: 'warn', value: v };
+          return { status: 'ok', value: v };
+        })()
+    params: { x_warn_days: 30 }
+
+  - id: pc.security.default-password
+    scope: pc
+    severity: critical
+    title: { de: "Default-Passwörter der Prism-Central-Konten", en: "Default passwords of the Prism Central accounts" }
+    expected: { de: "Kein Prism-Central-Konto mit Default-Passwort", en: "No Prism Central account with a default password" }
+    description:
+      de: "Bei mindestens einem Konto von Prism Central (admin in der Oberfläche, nutanix auf der PC-VM) ist noch das Default-Passwort gesetzt. Es ist öffentlich bekannt und erlaubt unautorisierten Vollzugriff auf die zentrale Verwaltung aller Cluster. Geprüft wird der Status in Prism und die NCC-Prüfung pc_default_password_check."
+      en: "At least one account of Prism Central (admin in the UI, nutanix on the PC VM) still has the default password. It is publicly known and allows unauthorised full access to the central management of all clusters. The status in Prism and the NCC check pc_default_password_check are examined."
+    recommendation:
+      de: ["Passwort des betroffenen Kontos sofort ändern (Prism-Central-Oberfläche bzw. ncli/SSH auf der PC-VM).", "Danach NCC auf Prism Central erneut ausführen und das Ergebnis prüfen.", "Passwortrichtlinie und Rotation dokumentieren."]
+      en: ["Change the password of the affected account immediately (Prism Central UI or ncli/SSH on the PC VM).", "Then run NCC on Prism Central again and check the result.", "Document the password policy and rotation."]
+    sources: ["v4:security system-user-passwords (status)", "v1 users/session_info changeSystemDefaultPassword", "NCC pc_default_password_check"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = pc.security || {}, pw = s.systemPasswords, flag = s.defaultPasswordChanged;
+          if ((pw === null || pw === undefined) && (flag === null || flag === undefined) && !(pc.ncc && pc.ncc.lastRun)) return { status: 'unknown', reason: tr('keine Passwortdaten', 'no password data') };
+          var hits = [];
+          (pw || []).forEach(function(u){ if (String(u.status).toUpperCase() === 'DEFAULT') hits.push(u.user); });
+          var adm = tr('admin', 'admin');
+          if (flag === false && hits.indexOf(adm) < 0) hits.push(adm);
+          var ncc = pc.ncc || {}, nccHit = false;
+          [].concat(ncc.failed || [], ncc.warnings || []).forEach(function(m){
+            if (m.checkId !== 'pc_default_password_check') return;
+            nccHit = true;
+            var um = String(m.message || '').match(/for the (\w+) user/i);
+            if (um && hits.indexOf(um[1]) < 0) hits.push(um[1]);
+          });
+          if (nccHit && !hits.length) hits.push(tr('Konto', 'account'));
+          if (!hits.length) return { status: 'ok', value: tr('kein Default-Passwort', 'no default password') };
+          return { status: 'crit', value: tr('Default-Passwort: ', 'default password: ') + hits.join(', ') + (nccHit ? tr(' (NCC bestätigt)', ' (confirmed by NCC)') : ''), affected: hits };
+        })()
+
+  - id: pc.security.admin-password
+    scope: pc
+    severity: high
+    title: { de: "Ablauf der Systemuser-Passwörter (PC)", en: "System user password expiry (PC)" }
+    expected: { de: "Keine abgelaufenen oder bald ablaufenden Passwörter", en: "No expired or soon-to-expire passwords" }
+    description:
+      de: "Passwörter von Systembenutzern auf Prism Central sind abgelaufen oder laufen in Kürze ab. Abgelaufene Passwörter können Anmeldungen und Automatisierungen blockieren."
+      en: "Passwords of system users on Prism Central have expired or will expire soon. Expired passwords can block logins and automation."
+    recommendation:
+      de: ["Passwörter vor Ablauf ändern.", "Passwortrichtlinie und Rotation dokumentieren."]
+      en: ["Change passwords before they expire.", "Document the password policy and rotation."]
+    sources: ["v4:security system-user-passwords"]
+    eval:
+      type: entities
+      source: "pc.security.systemPasswords.filter(function(x){ return x.expiresAt; })"
+      match: "daysUntil(x.expiresAt) < p.x_warn_days"
+      display: "(function(){ var l = pc.security.systemPasswords.filter(function(x){ return x.expiresAt; }); var n = l.filter(function(x){ return daysUntil(x.expiresAt) < p.x_warn_days; }).length; var d = l.map(function(x){ return x.user + ': ' + (daysUntil(x.expiresAt) < 0 ? tr('abgelaufen', 'expired') : tr('noch ', '') + daysUntil(x.expiresAt) + tr(' Tage', ' days left')); }).join(', '); return n ? n + tr(' von ', ' of ') + l.length + (d ? ' (' + d + ')' : '') : tr('kein Passwort läuft in ', 'no password expires within ') + p.x_warn_days + tr(' Tagen ab', ' days') + (d ? ' (' + d + ')' : ''); })()"
+      label: "x.user + ' (' + (daysUntil(x.expiresAt) < 0 ? tr('abgelaufen', 'expired') : tr('läuft in ', 'expires in ') + daysUntil(x.expiresAt) + tr(' Tagen ab', ' days')) + ')'"
+    params: { on_match: warn, x_warn_days: 30 }
+
+  - id: pc.security.stig
+    scope: pc
+    severity: medium
+    title: { de: "STIG-Abweichungen (PC)", en: "STIG deviations (PC)" }
+    expected: { de: "Keine offenen STIG-Regeln mit Severity HIGH", en: "No open STIG rules with severity HIGH" }
+    description:
+      de: "Auf Prism Central sind STIG-Regeln nicht erfüllt. Die Anzahl nach Severity ist im Befund aufgeführt; Details stehen im Anhang (Option STIG-/CVE-Details)."
+      en: "STIG rules are not fulfilled on Prism Central. The count by severity is shown in the finding; details are in the appendix (STIG/CVE details option)."
+    recommendation:
+      de: ["Offene HIGH-Regeln priorisiert beheben.", "Security Profile (SCMA) prüfen und aktivieren."]
+      en: ["Fix open HIGH rules first.", "Check and enable the security profile (SCMA)."]
+    sources: ["v4:security stigs"]
+    eval: { type: manual }
+  - id: pc.security.cves
+    scope: pc
+    severity: high
+    title: { de: "Bekannte CVEs (PC)", en: "Known CVEs (PC)" }
+    expected: { de: "Keine CVEs mit verfügbarer Fix-Version", en: "No CVEs with an available fix version" }
+    description:
+      de: "Für die installierte Software auf Prism Central sind CVEs bekannt, für die bereits Fix-Versionen existieren. Die Anzahl ist im Befund aufgeführt; Details stehen im Anhang (Option STIG-/CVE-Details). Sind die CVE-Daten selbst veraltet (LCM bietet ein Update von „Security Dashboard CVE Data“), ist ein Ergebnis von 0 nicht belastbar."
+      en: "CVEs are known for the software installed on Prism Central for which fix versions already exist. The count is shown in the finding; details are in the appendix (STIG/CVE details option). If the CVE data itself is out of date (LCM offers an update of \"Security Dashboard CVE Data\"), a result of 0 is not reliable."
+    recommendation:
+      de: ["Prism Central auf eine Version mit Fix aktualisieren.", "Security Advisories des Herstellers beobachten.", "CVE-Daten („Security Dashboard CVE Data“) per LCM aktualisieren, wenn ein Update angeboten wird."]
+      en: ["Upgrade Prism Central to a version containing the fix.", "Follow the vendor's security advisories.", "Update the CVE data (\"Security Dashboard CVE Data\") through LCM when an update is offered."]
+    sources: ["v4:security cves"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = pc.security && pc.security.cves;
+          if (!s || s.count === null || s.count === undefined) return { status: 'unknown', reason: tr('keine CVE-Daten', 'no CVE data') };
+          // the CVE scan of Prism Central works with the entity "Security Dashboard CVE Data"; an update of it means the data is out of date
+          var stale = ((pc.software && pc.software.lcm && pc.software.lcm.entities) || []).filter(function(e){ return /CVE Data/i.test(String(e.model)) && e.available; })[0];
+          var v = s.count + ' CVEs';
+          var st = s.count > p.x_crit_above ? 'crit' : (s.count > p.x_warn_above ? 'warn' : 'ok');
+          if (stale) {
+            v += tr('; CVE-Daten veraltet (', '; CVE data out of date (') + stale.version + tr(', verfügbar: ', ', available: ') + stale.available + ')';
+            if (st === 'ok') st = 'warn';
+          }
+          return { status: st, value: v };
+        })()
+    params: { x_warn_above: 0, x_crit_above: 10 }
+
+  - id: pc.security.approval-policies
+    scope: pc
+    severity: low
+    info: true
+    title: { de: "Approval-Policies", en: "Approval policies" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob Approval-Policies (Vier-Augen-Prinzip für kritische Aktionen) konfiguriert sind."
+      en: "Shows whether approval policies (four-eyes principle for critical actions) are configured."
+    recommendation:
+      de: ["Approval-Policies für kritische administrative Aktionen erwägen."]
+      en: ["Consider approval policies for critical administrative actions."]
+    sources: ["v4:security management/approval-policies"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = pc.security || {};
+          if (s.policyEngineEnabled === false) return { status: 'info', value: tr('Policy Engine nicht aktiviert – keine Approval Policies', 'Policy Engine not enabled – no approval policies') };
+          if (s.approvalPolicies === undefined || s.approvalPolicies === null) return { status: 'unknown', reason: tr('Approval Policies nicht abrufbar', 'approval policies not available') };
+          return { status: 'info', value: s.approvalPolicies + ' Approval Policies' };
+        })()
+  - id: pc.security.inactive-users
+    scope: pc
+    severity: medium
+    legacy: ["User Management"]
+    title: { de: "Inaktive Benutzerkonten", en: "Inactive user accounts" }
+    expected: { de: "Keine aktiven Konten ohne Login seit mehr als 90 Tagen", en: "No active accounts without login for more than 90 days" }
+    description:
+      de: "Es wurden Benutzerkonten identifiziert, die nicht mehr benötigt werden, keinem Verantwortlichen zugeordnet werden können oder über unnötig hohe Berechtigungen verfügen. Konten ohne Login seit längerer Zeit sind ein Sicherheitsrisiko."
+      en: "User accounts were identified that are no longer needed, cannot be assigned to an owner or have unnecessarily high privileges. Accounts without a login for a long time are a security risk."
+    recommendation:
+      de: ["Nicht benötigte Benutzer entfernen oder deaktivieren.", "Benutzerberechtigungen regelmäßig prüfen.", "Administrative Zugriffe dokumentieren.", "Least-Privilege-Prinzip anwenden."]
+      en: ["Remove or disable users that are not needed.", "Review user privileges regularly.", "Document administrative access.", "Apply the least-privilege principle."]
+    sources: ["v4:iam users"]
+    eval:
+      type: entities
+      source: "pc.iam.users.filter(function(u){ return String(u.status).toUpperCase() === 'ACTIVE' && u.type !== 'SERVICE_ACCOUNT'; })"
+      match: "!x.lastLogin || daysSince(x.lastLogin) > p.x_max_days"
+      display: "(function(){ var act = pc.iam.users.filter(function(u){ return String(u.status).toUpperCase() === 'ACTIVE'; }); var l = act.filter(function(u){ return u.type !== 'SERVICE_ACCOUNT'; }); var n = l.filter(function(x){ return !x.lastLogin || daysSince(x.lastLogin) > p.x_max_days; }).length, sv = act.length - l.length; return n + tr(' von ', ' of ') + l.length + tr(' aktiven Konten', ' active accounts') + (sv ? tr(' (ohne ', ' (without ') + sv + tr(' Service-Konten)', ' service accounts)') : ''); })()"
+      label: "x.username + ' (' + x.type + ', ' + (x.lastLogin ? tr('letzter Login vor ', 'last login ') + daysSince(x.lastLogin) + tr(' Tagen', ' days ago') : tr('nie angemeldet', 'never logged in')) + ')'"
+    params: { on_match: warn, x_max_days: 90 }
+
+  - id: pc.security.forced-password-reset
+    scope: pc
+    severity: low
+    info: true
+    title: { de: "Erzwungener Passwortwechsel", en: "Forced password reset" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt lokale Benutzer, bei denen ein Passwortwechsel erzwungen ist, der bisher nicht durchgeführt wurde."
+      en: "Shows local users for whom a password reset is enforced but has not yet been performed."
+    recommendation:
+      de: ["Passwortwechsel mit den Kontoinhabern klären oder Konto entfernen."]
+      en: ["Clarify the password change with the account owners or remove the account."]
+    sources: ["v4:iam users forceResetPassword"]
+    eval:
+      type: entities
+      source: "pc.iam.users.filter(function(u){ return u.type === 'LOCAL'; })"
+      match: "x.forceResetPassword === true"
+      label: "x.username"
+    params: { on_match: info }
+
+  - id: pc.security.api-keys
+    scope: pc
+    severity: medium
+    legacy: ["API Keys / Service User"]
+    title: { de: "API-Keys", en: "API keys" }
+    expected: { de: "Alle API-Keys mit Ablaufdatum und in Nutzung (< 180 Tage ungenutzt)", en: "All API keys with expiry and in use (< 180 days unused)" }
+    description:
+      de: "Es wurden API-Schlüssel identifiziert, die kein Ablaufdatum besitzen, seit langer Zeit nicht mehr verwendet werden oder abgelaufen sind. Dies erhöht das Sicherheitsrisiko und erschwert die Nachvollziehbarkeit von Zugriffen."
+      en: "API keys were identified that have no expiry date, have not been used for a long time or have expired. This increases security risk and complicates traceability of access."
+    recommendation:
+      de: ["Nicht verwendete und abgelaufene API-Keys entfernen.", "Service-Konten dokumentieren.", "Berechtigungen auf das notwendige Minimum reduzieren.", "Schlüssel regelmäßig rotieren und mit Ablaufdatum anlegen."]
+      en: ["Remove unused and expired API keys.", "Document service accounts.", "Reduce privileges to the necessary minimum.", "Rotate keys regularly and create them with an expiry date."]
+    sources: ["v4:iam api-keys"]
+    eval:
+      type: entities
+      source: "pc.iam.apiKeys"
+      match: "!x.expiresAt || daysSince(x.expiresAt) > 0 || (x.lastUsed ? daysSince(x.lastUsed) > p.x_max_unused_days : false)"
+      label: "x.name + ' (' + x.user + ': ' + (!x.expiresAt ? tr('ohne Ablauf', 'no expiry') : (daysSince(x.expiresAt) > 0 ? tr('abgelaufen', 'expired') : tr('ungenutzt', 'unused'))) + ')'"
+    params: { on_match: warn, x_max_unused_days: 180 }
+
+  - id: pc.security.rbac-superadmin
+    scope: pc
+    severity: high
+    legacy: ["RBAC Rollen"]
+    title: { de: "Super-Admin-Berechtigungen", en: "Super admin privileges" }
+    expected: { de: "Super-Admin nur für wenige, definierte Konten", en: "Super admin only for a few defined accounts" }
+    description:
+      de: "Die Rollen- und Rechtevergabe entspricht nicht den empfohlenen Best Practices. Benutzer oder Gruppen verfügen über Super-Admin-Berechtigungen, die über ihre Aufgaben hinausgehen."
+      en: "Role and privilege assignment does not follow recommended best practice. Users or groups hold super admin privileges beyond what their tasks require."
+    recommendation:
+      de: ["Rollenmodell überprüfen.", "Rechte nach Aufgabenbereich vergeben.", "Super-Admin auf wenige Konten beschränken.", "Regelmäßige Berechtigungsreviews durchführen."]
+      en: ["Review the role model.", "Assign privileges by area of responsibility.", "Restrict super admin to a few accounts.", "Perform regular privilege reviews."]
+    sources: ["v4:iam authorization-policies"]
+    eval:
+      type: entities
+      source: "pc.iam.policies"
+      match: "x.isSuperAdmin === true && !x.systemDefined"
+      label: "x.name + ' (' + (x.principals.length ? join(x.principals, 5) : tr('keine Principals', 'no principals')) + ')'"
+    params: { on_match: warn }
+
+  - id: pc.security.directory
+    scope: pc
+    severity: high
+    legacy: ["LDAP / AD"]
+    title: { de: "LDAP-/AD-Anbindung", en: "LDAP/AD integration" }
+    expected: { de: "Keine Anbindung (lokale Benutzer) oder ausschließlich LDAPS", en: "No integration (local users) or LDAPS only" }
+    description:
+      de: "Am Prism Central ist eine Verzeichnis-Anbindung (LDAP/Active Directory) konfiguriert, die unverschlüsseltes LDAP nutzt. Zugangsdaten und Verzeichnisabfragen werden dann unverschlüsselt über das Netz übertragen. Eine Anbindung über LDAPS ist am Prism Central üblich und wird nur als Information gezeigt; ohne Anbindung (nur lokale Benutzer) ist alles in Ordnung."
+      en: "A directory integration (LDAP/Active Directory) is configured on Prism Central that uses unencrypted LDAP. Credentials and directory queries are then transmitted unencrypted over the network. An integration via LDAPS is normal on Prism Central and is only shown as information; without an integration (local users only) everything is fine."
+    recommendation:
+      de: ["LDAP-Anbindung auf LDAPS umstellen (ldaps://, Port 636, dem Zertifikat des Verzeichnisdienstes vertrauen).", "Gruppenbasierte Rechtevergabe nutzen.", "Lokale Benutzerkonten minimieren.", "Sekundären Verzeichnisserver hinterlegen."]
+      en: ["Switch the LDAP integration to LDAPS (ldaps://, port 636, trust the certificate of the directory service).", "Use group-based privilege assignment.", "Minimise local user accounts.", "Add a secondary directory server."]
+    sources: ["v4:iam directory-services"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var d = pc.iam && pc.iam.directories;
+          if (!d) return { status: 'unknown', reason: tr('keine Verzeichnisdaten', 'no directory data') };
+          if (!d.length) return { status: 'ok', value: tr('keine Anbindung (lokale Benutzer)', 'no integration (local users)') };
+          var unread = d.filter(function(x){ return x.ldaps !== true && x.ldaps !== false; });
+          if (unread.length) return { status: 'unknown', reason: tr('LDAPS-Angabe nicht lesbar: ', 'LDAPS setting not readable: ') + unread.map(function(x){ return x.name; }).join(', ') };
+          var plain = d.filter(function(x){ return x.ldaps === false; });
+          if (plain.length) return { status: 'crit', value: tr('LDAP unverschlüsselt: ', 'LDAP unencrypted: ') + plain.map(function(x){ return x.name; }).join(', '),
+            affected: plain.map(function(x){ return x.name + (x.url ? ' (' + x.url + ')' : ''); }) };
+          var single = d.filter(function(x){ return !x.secondaryUrls || !x.secondaryUrls.length; });
+          return { status: 'info', value: d.length + tr(' Anbindung(en) über LDAPS: ', ' integration(s) via LDAPS: ') + d.map(function(x){ return x.name; }).join(', ')
+            + (single.length ? tr(' – ohne sekundären Server: ', ' – without secondary server: ') + single.map(function(x){ return x.name; }).join(', ') : '') };
+        })()
+
+  - id: pc.security.saml
+    scope: pc
+    severity: low
+    title: { de: "SAML-IdP-Zertifikate", en: "SAML IdP certificates" }
+    expected: { de: "IdP-Zertifikate nicht abgelaufen (30 Tage Vorlauf)", en: "IdP certificates not expired (30 days lead time)" }
+    description:
+      de: "Das Zertifikat eines konfigurierten SAML-Identity-Providers ist abgelaufen oder läuft in Kürze ab. Single-Sign-On-Anmeldungen schlagen dann fehl."
+      en: "The certificate of a configured SAML identity provider has expired or will expire soon. Single sign-on logins will then fail."
+    recommendation:
+      de: ["IdP-Zertifikat erneuern und in Prism Central aktualisieren.", "Ablaufdaten überwachen."]
+      en: ["Renew the IdP certificate and update it in Prism Central.", "Monitor expiry dates."]
+    sources: ["v4:iam saml-identity-providers"]
+    eval:
+      type: entities
+      source: "pc.iam.samlIdps.filter(function(x){ return x.certNotAfter; })"
+      match: "daysUntil(x.certNotAfter) < p.x_warn_days"
+      label: "x.name + ' (' + (daysUntil(x.certNotAfter) < 0 ? tr('abgelaufen', 'expired') : tr('noch ', '') + daysUntil(x.certNotAfter) + tr(' Tage', ' days left')) + ')'"
+    params: { on_match: warn, x_warn_days: 30 }
+
+  - id: pc.security.flow-monitor
+    scope: pc
+    severity: medium
+    title: { de: "Flow-Policies im Monitor-Modus", en: "Flow policies in monitor mode" }
+    expected: { de: "Keine Policy länger als 30 Tage im Monitor-Modus", en: "No policy in monitor mode for more than 30 days" }
+    description:
+      de: "Flow-Segmentierungsrichtlinien befinden sich seit längerer Zeit im Monitor-Modus und erzwingen die Regeln nicht. Die gewünschte Isolation ist damit nicht wirksam."
+      en: "Flow segmentation policies have been in monitor mode for a long time and do not enforce their rules. The intended isolation is not effective."
+    recommendation:
+      de: ["Policies nach Validierung in den Enforce-Modus überführen.", "Nicht mehr benötigte Monitor-Policies löschen."]
+      en: ["Move policies to enforce mode after validation.", "Delete monitor policies that are no longer needed."]
+    sources: ["v4:microseg network-security-policies"]
+    eval:
+      type: entities
+      source: "pc.flow.policies.filter(function(x){ return x.state === 'MONITOR' && x.lastUpdate; })"
+      match: "daysSince(x.lastUpdate) > p.x_max_days"
+      display: "(function(){ var mon = pc.flow.policies.filter(function(x){ return x.state === 'MONITOR'; }); var dated = mon.filter(function(x){ return x.lastUpdate; }); var n = dated.filter(function(x){ return daysSince(x.lastUpdate) > p.x_max_days; }).length, nd = mon.length - dated.length; return n + tr(' von ', ' of ') + mon.length + (nd ? ' (' + nd + tr(' ohne Änderungsdatum', ' without change date') + ')' : ''); })()"
+      label: "x.name + tr(' (seit ', ' (for ') + daysSince(x.lastUpdate) + tr(' Tagen)', ' days)')"
+    params: { on_match: warn, x_max_days: 30 }
+
+  - id: pc.security.flow-allow-all
+    scope: pc
+    severity: medium
+    title: { de: "Flow-Policies mit Any/Any", en: "Flow policies with any/any" }
+    expected: { de: "Keine Any-to-Any-Regeln", en: "No any-to-any rules" }
+    description:
+      de: "Flow-Policies enthalten Any-to-Any-Regeln, die die Segmentierung faktisch aufheben."
+      en: "Flow policies contain any-to-any rules that effectively cancel out segmentation."
+    recommendation:
+      de: ["Any/Any-Regeln durch spezifische Regeln ersetzen.", "Policies anhand der Flow-Visualisierung verfeinern."]
+      en: ["Replace any/any rules with specific rules.", "Refine policies using the flow visualisation."]
+    sources: ["v4:microseg network-security-policies"]
+    eval:
+      type: entities
+      source: "pc.flow.policies"
+      match: "x.allowAll === true"
+      label: "x.name + ' (' + x.state + ')'"
+    params: { on_match: warn }
+
+  - id: pc.security.flow-hit-log
+    scope: pc
+    severity: low
+    title: { de: "Flow-Hit-Logging", en: "Flow hit logging" }
+    expected: { de: "Hit-Logging für Enforce-Policies aktiv", en: "Hit logging enabled for enforced policies" }
+    description:
+      de: "Für Flow-Policies im Enforce-Modus ist das Hit-Logging deaktiviert. Verworfener oder erlaubter Verkehr ist damit nicht nachvollziehbar."
+      en: "Hit logging is disabled for flow policies in enforce mode. Dropped or allowed traffic cannot be traced."
+    recommendation:
+      de: ["Hit-Logging für sicherheitsrelevante Policies aktivieren.", "Logs an ein zentrales Syslog/SIEM weiterleiten."]
+      en: ["Enable hit logging for security-relevant policies.", "Forward logs to a central syslog/SIEM."]
+    sources: ["v4:microseg network-security-policies isHitlogEnabled"]
+    eval:
+      type: entities
+      source: "pc.flow.policies.filter(function(x){ return x.state === 'ENFORCE' && !/^Quarantine .* Policy$/i.test(String(x.name)); })"
+      match: "x.hitLog === false"
+      label: "x.name"
+    params: { on_match: info }

@@ -1,0 +1,192 @@
+# Prism Central – Dienste & Konfiguration (PC-Scope).
+
+category: pc-services
+checks:
+  - id: pc.services.dns
+    scope: pc
+    severity: medium
+    legacy: ["DNS Konfiguration"]
+    title: { de: "PC DNS-Server", en: "PC DNS servers" }
+    expected: { de: "Mindestens 2 DNS-Server", en: "At least 2 DNS servers" }
+    description:
+      de: "Die DNS-Konfiguration von Prism Central ist unvollständig oder fehlerhaft. Dies kann die Cluster-Kommunikation, Namensauflösung sowie Integrationen mit externen Diensten beeinträchtigen."
+      en: "The DNS configuration of Prism Central is incomplete or faulty. This can affect cluster communication, name resolution and integrations with external services."
+    recommendation:
+      de: ["DNS-Konfiguration überprüfen.", "Erreichbarkeit der DNS-Server sicherstellen.", "Forward- und Reverse-Lookups validieren.", "DNS-Einstellungen dokumentieren."]
+      en: ["Check the DNS configuration.", "Ensure the DNS servers are reachable.", "Validate forward and reverse lookups.", "Document the DNS settings."]
+    sources: ["v4:prism domain-managers network.nameServers", "v1 PC name_servers"]
+    eval:
+      type: value
+      value: "len(pc.network.dnsServers)"
+      display: "len(pc.network.dnsServers) + ' (' + join(pc.network.dnsServers) + ')'"
+    params: { warn_below: 2, crit_below: 1 }
+
+  - id: pc.services.ntp
+    scope: pc
+    severity: high
+    legacy: ["NTP Konfiguration"]
+    title: { de: "PC NTP-Server", en: "PC NTP servers" }
+    expected: { de: "Mindestens 3 NTP-Server (Quorum)", en: "At least 3 NTP servers (quorum)" }
+    description:
+      de: "Die Zeitsynchronisation von Prism Central ist nicht ausreichend redundant oder fehlerhaft. Zeitabweichungen können Authentifizierungs- und Zertifikatsprobleme verursachen."
+      en: "Time synchronisation of Prism Central is not sufficiently redundant or faulty. Time drift can cause authentication and certificate problems."
+    recommendation:
+      de: ["NTP-Konfiguration prüfen.", "Mindestens 3 Zeitquellen konfigurieren.", "Zeitabweichungen korrigieren.", "Synchronisationsstatus regelmäßig kontrollieren."]
+      en: ["Check the NTP configuration.", "Configure at least 3 time sources.", "Correct time drift.", "Check the synchronisation status regularly."]
+    sources: ["v4:prism domain-managers network.ntpServers", "v1 PC ntp_servers"]
+    eval:
+      type: value
+      value: "len(pc.network.ntpServers)"
+      display: "len(pc.network.ntpServers) + ' (' + join(pc.network.ntpServers) + ')'"
+    params: { warn_below: 3, crit_below: 1 }
+
+  - id: pc.services.smtp
+    scope: pc
+    severity: medium
+    legacy: ["SMTP Server"]
+    title: { de: "PC SMTP-Server", en: "PC SMTP server" }
+    expected: { de: "SMTP konfiguriert, letzter Versand erfolgreich", en: "SMTP configured, last mail sent successfully" }
+    description:
+      de: "Für Prism Central ist kein SMTP-Server konfiguriert oder die Konfiguration ist fehlerhaft. Kritische Benachrichtigungen und Alarme können dadurch nicht per E-Mail versendet werden."
+      en: "No SMTP server is configured for Prism Central or the configuration is faulty. Critical notifications and alerts cannot be sent by e-mail."
+    recommendation:
+      de: ["SMTP-Konfiguration validieren.", "Testversand durchführen.", "Empfängergruppen definieren.", "Alarmierungsfunktion regelmäßig testen."]
+      en: ["Validate the SMTP configuration.", "Send a test mail.", "Define recipient groups.", "Test the alerting function regularly."]
+    sources: ["v4:prism smtp", "v1 PC smtp"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = pc.smtp;
+          if (!s || s.configured === undefined || s.configured === null) return { status: 'unknown', reason: tr('keine SMTP-Daten', 'no SMTP data') };
+          if (!s.configured) return { status: 'warn', value: tr('nicht konfiguriert', 'not configured') };
+          var bad = s.lastStatus && ['SUCCESS', 'OK'].indexOf(String(s.lastStatus).toUpperCase()) < 0;
+          return { status: bad ? 'warn' : 'ok', value: s.server + ':' + s.port + (s.lastStatus ? ' (' + s.lastStatus + ')' : '') };
+        })()
+
+  - id: pc.services.alerting
+    scope: pc
+    severity: high
+    legacy: ["AlertingKonfiguration"]
+    title: { de: "PC-Alarmierung", en: "PC alerting" }
+    expected: { de: "Alert-E-Mails aktiv mit mindestens einem Empfänger", en: "Alert e-mails enabled with at least one recipient" }
+    description:
+      de: "Die zentrale Alarmierung in Prism Central ist unvollständig konfiguriert oder nicht funktionsfähig. Kritische Ereignisse können dadurch unbemerkt bleiben."
+      en: "Central alerting in Prism Central is incompletely configured or not functional. Critical events may therefore go unnoticed."
+    recommendation:
+      de: ["Alarmierungsrichtlinien prüfen.", "Benachrichtigungsempfänger hinterlegen.", "Testalarme durchführen.", "Eskalationswege definieren."]
+      en: ["Review the alert policies.", "Configure notification recipients.", "Send test alerts.", "Define escalation paths."]
+    sources: ["v4:monitoring alert-email-configuration", "v1 PC alerts/configuration"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var a = pc.alertEmail;
+          if (!a || a.enabled === undefined || a.enabled === null || !a.recipients) return { status: 'unknown', reason: tr('keine Alert-Mail-Daten', 'no alert e-mail data') };
+          if (!a.enabled) return { status: 'crit', value: tr('Alert-E-Mails deaktiviert', 'alert e-mails disabled') };
+          if (!a.recipients.length && !a.nutanixDefault) return { status: 'warn', value: tr('keine Empfänger', 'no recipients') };
+          var v = a.recipients.length + tr(' Empfänger', ' recipients') + (a.nutanixDefault ? ' + Nutanix' : '');
+          if (pc.smtp && pc.smtp.configured === false) return { status: 'warn', value: v + tr(', aber SMTP nicht konfiguriert: Mails können nicht versendet werden', ', but SMTP is not configured: mails cannot be sent') };
+          return { status: 'ok', value: v };
+        })()
+
+  - id: pc.services.pulse
+    scope: pc
+    severity: low
+    legacy: ["Pulse Status"]
+    title: { de: "Pulse (PC)", en: "Pulse (PC)" }
+    expected: { de: "Pulse aktiv und verbunden", en: "Pulse enabled and connected" }
+    description:
+      de: "Nutanix Pulse ist deaktiviert oder die Übertragung von Telemetriedaten an Nutanix funktioniert nicht. Dadurch können proaktive Support- und Analysefunktionen eingeschränkt sein."
+      en: "Nutanix Pulse is disabled or the transfer of telemetry data to Nutanix does not work. Proactive support and analytics functions may be limited."
+    recommendation:
+      de: ["Pulse aktivieren, sofern zulässig.", "Internet-Konnektivität prüfen.", "Datenübertragung validieren.", "Pulse-Status regelmäßig kontrollieren."]
+      en: ["Enable Pulse where permitted.", "Check internet connectivity.", "Validate the data transfer.", "Check the Pulse status regularly."]
+    sources: ["v1 PC pulse"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var u = pc.pulse;
+          if (!u || u.enabled === undefined || u.enabled === null) return { status: 'unknown', reason: tr('keine Pulse-Daten', 'no Pulse data') };
+          if (!u.enabled) return { status: 'warn', value: tr('deaktiviert', 'disabled') };
+          var ok = !u.connectionStatus || ['OK', 'CONNECTED', 'SUCCESS'].indexOf(String(u.connectionStatus).toUpperCase()) >= 0;
+          return { status: ok ? 'ok' : 'warn', value: tr('aktiv (', 'active (') + (u.connectionStatus || tr('unbekannt', 'unknown')) + ')' };
+        })()
+
+  - id: pc.services.proxy
+    scope: pc
+    severity: low
+    info: true
+    title: { de: "PC-Proxy", en: "PC proxy" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob für Prism Central ein HTTP-Proxy konfiguriert ist (relevant für Pulse, LCM und Support)."
+      en: "Shows whether an HTTP proxy is configured for Prism Central (relevant for Pulse, LCM and support)."
+    recommendation:
+      de: ["Proxy-Konfiguration bei Verbindungsproblemen zu Pulse/LCM prüfen."]
+      en: ["Check the proxy configuration if Pulse/LCM connectivity problems occur."]
+    sources: ["v4:prism proxy"]
+    eval:
+      type: value
+      value: "pc.proxy.configured"
+      display: "pc.proxy.configured === true ? tr('Proxy konfiguriert', 'proxy configured') : tr('kein Proxy konfiguriert', 'no proxy configured')"
+
+  - id: pc.services.products
+    scope: pc
+    severity: low
+    info: true
+    title: { de: "Aktivierte PC-Dienste", en: "Enabled PC services" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die auf Prism Central aktivierten Dienste (z. B. Flow, DR, Objects, Calm, NKE)."
+      en: "Shows the services enabled on Prism Central (e.g. Flow, DR, Objects, Calm, NKE)."
+    recommendation:
+      de: ["Nicht genutzte Dienste deaktivieren, um Ressourcen und Angriffsfläche zu reduzieren."]
+      en: ["Disable unused services to reduce resource usage and attack surface."]
+    sources: ["v4:prism products", "v3 services"]
+    eval:
+      type: value
+      value: "pc.products.filter(function(x){ return x.enabled; }).map(function(x){ return prettyName(x.name); }).join(', ') || tr('keine', 'none')"
+
+  - id: pc.services.capacity-scenarios
+    scope: pc
+    severity: low
+    title: { de: "Capacity-Runway-Szenarien", en: "Capacity runway scenarios" }
+    expected: { de: "Mindestens ein Szenario (Prism Pro)", en: "At least one scenario (Prism Pro)" }
+    description:
+      de: "Es sind keine Capacity-Runway-Szenarien definiert. Ohne Szenarien fehlt eine Prognose, wann Kapazitätsgrenzen erreicht werden."
+      en: "No capacity runway scenarios are defined. Without scenarios there is no forecast of when capacity limits will be reached."
+    recommendation:
+      de: ["Szenarien für relevante Cluster in Prism Central anlegen."]
+      en: ["Create scenarios for relevant clusters in Prism Central."]
+    sources: ["v4:aiops scenarios"]
+    eval:
+      type: value
+      value: "pc.aiops.scenarios"
+      display: "pc.aiops.scenarios + (pc.aiops.scenarios === 1 ? tr(' Szenario', ' scenario') : tr(' Szenarien', ' scenarios'))"
+    params: { warn_below: 1 }
+
+  - id: pc.services.category-hygiene
+    scope: pc
+    severity: low
+    title: { de: "Kategorie-Hygiene", en: "Category hygiene" }
+    expected: { de: "Keine ungenutzten benutzerdefinierten Kategorien (Nutanix-Systemkategorien ausgenommen); unter 5 Information, ab 5 Warnung, ab 10 kritisch", en: "No unused user-defined categories (Nutanix system categories excluded); below 5 information, from 5 warning, from 10 critical" }
+    description:
+      de: "Es existieren benutzerdefinierte Kategorien ohne Zuordnung. Das erschwert die Übersicht und kann Policies fehlleiten."
+      en: "User-defined categories without assignments exist. This obscures the overview and can misdirect policies."
+    recommendation:
+      de: ["Ungenutzte Kategorien entfernen.", "Namenskonvention für Kategorien festlegen."]
+      en: ["Remove unused categories.", "Define a naming convention for categories."]
+    sources: ["v4:prism categories"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var c = pc.categories;
+          if (!c || c.unused === undefined || c.unused === null) return { status: 'unknown', reason: tr('keine Kategorie-Daten', 'no category data') };
+          var l = c.unusedList || [];
+          var v = c.unused + tr(' ungenutzt von ', ' unused of ') + c.userDefined + tr(' benutzerdefinierten', ' user-defined') + (l.length ? ': ' + join(l, 6) : '');
+          return { status: c.unused >= p.x_crit_count ? 'crit' : (c.unused >= p.x_warn_count ? 'warn' : (c.unused > 0 ? 'info' : 'ok')), value: c.unused ? v : tr('keine ungenutzten (', 'no unused (') + c.userDefined + tr(' benutzerdefiniert)', ' user-defined)'), affected: l };
+        })()
+    params: { x_warn_count: 5, x_crit_count: 10 }

@@ -1,0 +1,146 @@
+# Konfigurations-Maximums von Prism Central (PC-Scope) – Ist-Werte gegen die Grenzwerte aus dem Nutanix-Portal (env.configmax).
+# Die Grenzwerte hängen von Version, Größe (pc.size) und Bauart (pc.scaleOut) des Prism Central ab.
+# Bewertung in Prozent des Grenzwerts (Parameter x_info_from, x_warn_from, x_crit_from): ok < 70 %, Info ab 70 %, Warnung ab 80 %, kritisch ab 100 %.
+# Hilfsfunktionen: helpers.js (cmWhy, limitStatus). Eval-Typen siehe network.yaml.
+
+category: pc-limits
+checks:
+  - id: pc.limits.vms
+    scope: pc
+    severity: high
+    title: { de: "Verwaltete VMs", en: "Managed VMs" }
+    expected: { de: "Weniger als 80 % der maximalen VM-Anzahl dieser Prism-Central-Größe", en: "Less than 80 % of the maximum number of VMs for this Prism Central size" }
+    description:
+      de: "Die Anzahl der von Prism Central verwalteten VMs nähert sich dem unterstützten Maximum der eingesetzten Prism-Central-Größe oder hat es erreicht. Oberfläche, Automatisierung und Disaster Recovery können langsamer werden."
+      en: "The number of VMs managed by Prism Central is close to or at the supported maximum of the deployed Prism Central size. UI, automation and disaster recovery can become slower."
+    recommendation:
+      de: ["Prism Central auf die nächste Größe skalieren oder auf Scale-out erweitern.", "Wachstum frühzeitig planen."]
+      en: ["Scale Prism Central to the next size or extend it to scale-out.", "Plan growth early."]
+    sources: ["Nutanix portal: Configuration Maximums (Prism Central)", "v4 prism domain-managers (size)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = env && env.configmax && env.configmax.pc;
+          if (!m || !m.limits) return { status: 'unknown', reason: cmWhy('pc', m, 'Prism Central ' + pc.version) };
+          var r = limitStatus(m.actual.guestVms, m.limits['Guest VMs'], p, m, 'Guest VMs');
+          if (r.value && m.actual.guestVmsBasis === 'pc') r.value += tr(' (Zählung von Prism Central, inkl. CVMs und Prism-Central-VM)', ' (count of Prism Central, incl. CVMs and the Prism Central VM)');
+          return r;
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: pc.limits.clusters
+    scope: pc
+    severity: high
+    title: { de: "Verwaltete Cluster", en: "Managed clusters" }
+    expected: { de: "Weniger als 80 % der maximalen Clusteranzahl dieser Prism-Central-Größe", en: "Less than 80 % of the maximum number of clusters for this Prism Central size" }
+    description:
+      de: "Die Anzahl der an Prism Central registrierten Cluster nähert sich dem unterstützten Maximum der eingesetzten Prism-Central-Größe oder hat es erreicht. Für kleinere Größen gilt ein niedrigerer Wert, wenn zusätzlich Portfolio-Dienste (z. B. NCM) genutzt werden."
+      en: "The number of clusters registered with Prism Central is close to or at the supported maximum of the deployed Prism Central size. Smaller sizes have a lower value when portfolio services (e.g. NCM) are used as well."
+    recommendation:
+      de: ["Prism Central auf die nächste Größe skalieren oder auf Scale-out erweitern.", "Bei Bedarf eine zweite Prism-Central-Instanz einplanen."]
+      en: ["Scale Prism Central to the next size or extend it to scale-out.", "Plan a second Prism Central instance if necessary."]
+    sources: ["Nutanix portal: Configuration Maximums (Prism Central)", "v4 clustermgmt clusters"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = env && env.configmax && env.configmax.pc;
+          if (!m || !m.limits) return { status: 'unknown', reason: cmWhy('pc', m, 'Prism Central ' + pc.version) };
+          // kleinere Größen nennen zwei Werte (ohne / mit Portfolio-Diensten); bewertet wird der höhere (ohne), der andere wird genannt
+          var lim = m.limits['Clusters'], extra = '';
+          if (lim === undefined) {
+            lim = m.limits['Clusters (Without portfolio services)'];
+            var w = m.limits['Clusters (With portfolio services)'];
+            if (w !== undefined) extra = tr(' – mit Portfolio-Diensten gilt ', ' – with portfolio services: ') + w;
+          }
+          var r = limitStatus(m.actual.clusters, lim, p, m, 'Clusters');
+          if (r.value) r.value += extra;
+          return r;
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: pc.limits.nodes
+    scope: pc
+    severity: high
+    title: { de: "Verwaltete Nodes", en: "Managed nodes" }
+    expected: { de: "Weniger als 80 % der maximalen Nodeanzahl dieser Prism-Central-Größe", en: "Less than 80 % of the maximum number of nodes for this Prism Central size" }
+    description:
+      de: "Die Summe der Nodes aller verwalteten Cluster nähert sich dem unterstützten Maximum der eingesetzten Prism-Central-Größe oder hat es erreicht."
+      en: "The total number of nodes of all managed clusters is close to or at the supported maximum of the deployed Prism Central size."
+    recommendation:
+      de: ["Prism Central auf die nächste Größe skalieren oder auf Scale-out erweitern."]
+      en: ["Scale Prism Central to the next size or extend it to scale-out."]
+    sources: ["Nutanix portal: Configuration Maximums (Prism Central)", "v4 clustermgmt clusters"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = env && env.configmax && env.configmax.pc;
+          if (!m || !m.limits) return { status: 'unknown', reason: cmWhy('pc', m, 'Prism Central ' + pc.version) };
+          var r = limitStatus(m.actual.nodes, m.limits['Nodes'], p, m, 'Nodes');
+          if (r.value && m.actual.clustersCollected < m.actual.clusters) r.value += tr(' – nur ', ' – only ') + m.actual.clustersCollected + tr(' von ', ' of ') + m.actual.clusters + tr(' Clustern erfasst', ' clusters collected');
+          return r;
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: pc.limits.categories
+    scope: pc
+    severity: low
+    title: { de: "Kategorien", en: "Categories" }
+    expected: { de: "Weniger als 80 % der maximalen Kategorienanzahl", en: "Less than 80 % of the maximum number of categories" }
+    description:
+      de: "Die Anzahl der Kategorien (Schlüssel:Wert) nähert sich dem unterstützten Maximum von Prism Central oder hat es erreicht."
+      en: "The number of categories (key:value) is close to or at the supported maximum of Prism Central."
+    recommendation:
+      de: ["Nicht mehr genutzte Kategorien entfernen.", "Kategorienkonzept überprüfen."]
+      en: ["Remove categories that are no longer used.", "Review the category concept."]
+    sources: ["Nutanix portal: Configuration Maximums (Prism Central)", "v4 prism categories"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = env && env.configmax && env.configmax.pc;
+          if (!m || !m.limits) return { status: 'unknown', reason: cmWhy('pc', m, 'Prism Central ' + pc.version) };
+          return limitStatus(m.actual.categories, m.limits['Categories'], p, m, 'Categories');
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: pc.limits.dr-policy-vms
+    scope: pc
+    severity: high
+    unverified: true
+    title: { de: "Geschützte VMs je Protection Policy", en: "Protected VMs per protection policy" }
+    expected: { de: "Keine Policy über 80 % der maximalen VM-Anzahl je Replikationsart", en: "No policy above 80 % of the maximum number of VMs for its replication type" }
+    description:
+      de: "Einer Protection Policy mit Replikation sind so viele VMs zugeordnet, dass das unterstützte Maximum der Replikationsart (Async, NearSync, Synchron) nahezu erreicht ist. Die Replikation und der Failover können dann nicht mehr zuverlässig laufen."
+      en: "A protection policy with replication has so many VMs assigned that the supported maximum of its replication type (async, NearSync, synchronous) is nearly reached. Replication and failover may then no longer work reliably."
+    recommendation:
+      de: ["VMs auf mehrere Policies verteilen.", "Für große Bestände die Grenzwerte der Prism-Central-Größe prüfen."]
+      en: ["Distribute VMs across several policies.", "For large environments check the limits of the Prism Central size."]
+    sources: ["Nutanix portal: Configuration Maximums (Nutanix Disaster Recovery)", "v4 datapolicies protection-policies, categories"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var d = env && env.configmax && env.configmax.dr;
+          if (!d || !d.section) return { status: 'unknown', reason: cmWhy('dr', d, 'Prism Central ' + pc.version) };
+          var pols = (pc.dataProtection && pc.dataProtection.policies) || null;
+          if (!pols) return { status: 'unknown', reason: tr('keine Protection-Policy-Daten', 'no protection policy data') };
+          var rank = { ok: 0, info: 1, warn: 2, crit: 3 }, worst = null, n = 0, skipped = 0;
+          pols.forEach(function(x){
+            if (!x.hasRemote) return;                       // nur Policies mit Replikation (lokale Snapshots haben eigene Grenzen)
+            var typ = x.rpoSecs === 0 ? 'sync' : (x.rpoSecs > 0 && x.rpoSecs <= 900 ? 'nearsync' : 'async');
+            var sec = d.section[typ], counts = x.categoryVmCounts;
+            if (!sec || !counts || !counts.length) { skipped++; return; }
+            var vms = counts.reduce(function(a, b){ return a + b; }, 0);   // Summe über die Kategorien (zählt VMs in mehreren Kategorien doppelt)
+            var lim = sec.limits['ProtectionPolicy: Guest VMs/VGs'] !== undefined ? sec.limits['ProtectionPolicy: Guest VMs/VGs'] : sec.limits['ProtectionPolicy: Guest VMs'];   // ältere Tabellen: ohne "/VGs"
+            var r = limitStatus(vms, lim, p, null, 'ProtectionPolicy: Guest VMs/VGs');
+            if (r.status === 'unknown') { skipped++; return; }
+            n++;
+            if (!worst || rank[r.status] > rank[worst.r.status]) worst = { r: r, name: x.name, typ: typ };
+          });
+          if (!worst) return n === 0 && skipped === 0 ? { status: 'ok', value: tr('keine Policy mit Replikation', 'no policy with replication') } : { status: 'unknown', reason: tr('Grenzwert oder VM-Zahl der Policies nicht ermittelbar', 'limit or VM count of the policies not determinable') };
+          return { status: worst.r.status, value: worst.r.value + ' – ' + worst.name + ' (' + worst.typ + '), ' + n + tr(' Policies geprüft', ' policies checked') };
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }

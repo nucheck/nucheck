@@ -1,0 +1,72 @@
+# Prism Central – Betrieb (PC-Scope).
+
+category: pc-operations
+checks:
+  - id: pc.operations.ncc
+    scope: pc
+    severity: medium
+    title: { de: "NCC auf Prism Central", en: "NCC on Prism Central" }
+    expected: { de: "Keine FAIL-Ergebnisse, Run nicht älter als 30 Tage", en: "No FAIL results, run not older than 30 days" }
+    description:
+      de: "Die NCC-Prüfung auf Prism Central meldet Fehler oder wurde seit längerer Zeit nicht ausgeführt. Probleme der Management-Ebene können dadurch unentdeckt bleiben."
+      en: "The NCC check on Prism Central reports failures or has not been run for a long time. Problems on the management plane may therefore go undetected."
+    recommendation:
+      de: ["Fehlgeschlagene NCC-Checks analysieren und beheben.", "NCC regelmäßig (mind. monatlich) ausführen.", "Zugehörige KB-Artikel beachten."]
+      en: ["Analyse and fix failed NCC checks.", "Run NCC regularly (at least monthly).", "Consult the related KB articles."]
+    sources: ["v1 PC ncc/<run>", "v1 PC ncc/run_summary"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var n = pc.ncc;
+          if (!n || n.fail === undefined || n.fail === null) return { status: 'unknown', reason: tr('keine NCC-Daten', 'no NCC data') };
+          var d = daysSince(n.lastRun);
+          var names = function(l){ return l && l.length ? ' (' + join(l.map(function(x){ return x.name || x.checkId; }), 3) + ')' : ''; };
+          var v = n.fail + ' FAIL' + names(n.failed) + ', ' + n.warn + ' WARN' + names(n.warnings) + (d !== null ? tr(', Run ', ', run ') + ageAgo(n.lastRun) : '');
+          if (n.fail > 0) return { status: 'crit', value: v };
+          if (n.warn > 0 || d === null || d > p.x_max_days) return { status: 'warn', value: v };
+          return { status: 'ok', value: v };
+        })()
+    params: { x_max_days: 30 }
+
+  - id: pc.operations.alerts-unacknowledged
+    scope: pc
+    severity: medium
+    title: { de: "Lange offene kritische Alerts (PC)", en: "Long-open critical alerts (PC)" }
+    expected: { de: "Keine kritischen Alerts älter als 7 Tage", en: "No critical alerts older than 7 days" }
+    description:
+      de: "Auf Prism Central stehen kritische Alerts seit längerer Zeit offen. Das deutet auf fehlende Alarmbearbeitung hin."
+      en: "Critical alerts have been open on Prism Central for a long time. This indicates missing alert handling."
+    recommendation:
+      de: ["Offene Alerts analysieren, beheben und quittieren.", "Verantwortlichkeiten für die Alarmbearbeitung festlegen."]
+      en: ["Analyse, fix and acknowledge open alerts.", "Define responsibilities for alert handling."]
+    sources: ["v4:monitoring alerts (PC)"]
+    eval:
+      type: entities
+      source: "pc.alerts.filter(function(a){ return !a.resolved && a.severity === 'CRITICAL'; })"
+      match: "daysSince(x.createdAt) > p.x_max_days"
+      label: "x.title + tr(' (seit ', ' (for ') + daysSince(x.createdAt) + tr(' Tagen', ' days') + (x.acknowledged ? '' : tr(', unquittiert', ', unacknowledged')) + ')'"
+    params: { on_match: warn, x_max_days: 7 }
+
+  - id: pc.operations.failed-tasks
+    scope: pc
+    severity: low
+    title: { de: "Fehlgeschlagene Tasks (PC, 30 Tage)", en: "Failed tasks (PC, 30 days)" }
+    expected: { de: "Weniger als 10 fehlgeschlagene Tasks", en: "Fewer than 10 failed tasks" }
+    description:
+      de: "Auf Prism Central sind in den letzten 30 Tagen auffällig viele Tasks fehlgeschlagen. Das kann auf Konfigurations-, Berechtigungs- oder Stabilitätsprobleme hinweisen."
+      en: "An unusual number of tasks failed on Prism Central in the last 30 days. This can indicate configuration, permission or stability problems."
+    recommendation:
+      de: ["Häufige Fehlerursachen analysieren.", "Betroffene Automatisierungen und Integrationen prüfen."]
+      en: ["Analyse frequent failure causes.", "Check the affected automation and integrations."]
+    sources: ["v4:prism tasks"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = pc.tasksFailed30d;
+          if (l === null || l === undefined) return { status: 'unknown', reason: tr('keine Task-Daten', 'no task data') };
+          var g = taskGroups(l);
+          return { status: l.length > p.x_crit_above ? 'crit' : (l.length > p.x_warn_above ? 'warn' : 'ok'), value: taskText(l, g), affected: g.map(taskGroupLabel) };
+        })()
+    params: { x_warn_above: 10, x_crit_above: 50 }

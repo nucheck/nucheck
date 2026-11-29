@@ -1,0 +1,45 @@
+# Nutanix Health Check
+# Vorlage der Variablen: .env.example (nach .env.<name> kopieren). Anleitung: docs/deployment.md
+# Start:  docker compose -p <name> --env-file .env.<name> pull && docker compose -p <name> --env-file .env.<name> up -d
+#         (mehrere Instanzen parallel: je eigener Projektname -p, HC_PORT und HC_CONTAINER_NAME)
+#         Image aus ghcr.io; HC_IMAGE ändert Quelle oder Version.
+# Danach: https://<host>:<HC_PORT> (selbstsigniertes Zertifikat beim ersten Start; eigenes per HC_TLS_CERT/HC_TLS_KEY)
+services:
+  healthcheck:
+    image: ${HC_IMAGE:-ghcr.io/nucheck/nc-core:latest}
+    container_name: ${HC_CONTAINER_NAME:-nc-core}
+    restart: unless-stopped
+    ports:
+      - "${HC_PORT:-8443}:8443"
+    environment:
+      HC_MASTER_KEY: ${HC_MASTER_KEY:?HC_MASTER_KEY setzen (Schlüssel für die Zugangsdaten – sicher aufbewahren!)}
+      HC_ADMIN_USER: ${HC_ADMIN_USER:-admin}
+      HC_ADMIN_PASSWORD: ${HC_ADMIN_PASSWORD:-}   # nur beim allerersten Start nötig
+      # Betriebsmodus (wird beim ersten Start gesetzt; danach in den Einstellungen):
+      #   Standard: Kundenumgebung – eine Organisation mit beliebig vielen Prism Centrals/Clustern
+      #   HC_MODE=msp: Systemhaus mit mehreren Kunden – nur mit gültigem HC_LICENSE
+      HC_ORG_NAME: ${HC_ORG_NAME:-}
+      HC_LICENSE: ${HC_LICENSE:-}
+      HC_MODE: ${HC_MODE:-}
+      HC_MODE_LOCKED: ${HC_MODE_LOCKED:-false}   # true = Modus in der Oberfläche nicht änderbar
+      # TLS: auto (selbstsigniert) | off (hinter Reverse-Proxy); eigenes Zertifikat im Volume /data
+      # Ausgehender Proxy (z. B. für die EOL-Listen aus dem Nutanix-Portal), leer = direkt
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      HC_TLS: ${HC_TLS:-auto}
+      # Empfang für Collectors (nur Systemhaus-Modus): zweiter Listener, siehe docker-compose.ingest.yml
+      HC_INGEST_LISTEN: ${HC_INGEST_LISTEN:-}
+      HC_PUBLIC_URL: ${HC_PUBLIC_URL:-}
+      HC_INGEST_TRUST_PROXY: ${HC_INGEST_TRUST_PROXY:-false}
+      HC_ENCRYPT_EXISTING: ${HC_ENCRYPT_EXISTING:-false}
+      HC_SUPPORT_CONTACT: ${HC_SUPPORT_CONTACT:-}   # erscheint bei Problemen mit den Referenzdaten
+      HC_TLS_CERT: ${HC_TLS_CERT:-}
+      HC_TLS_KEY: ${HC_TLS_KEY:-}
+    volumes:
+      - hc-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  hc-data:

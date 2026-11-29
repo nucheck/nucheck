@@ -1,0 +1,149 @@
+# Prism Central – Gesundheit (PC-Scope). Eval-Typen siehe network.yaml.
+
+category: pc-health
+checks:
+  - id: pc.health.status
+    scope: pc
+    severity: high
+    legacy: ["PC Status"]
+    title: { de: "PC-Gesundheitsstatus (Alerts)", en: "PC health status (alerts)" }
+    expected: { de: "Keine offenen kritischen Alerts auf Prism Central", en: "No open critical alerts on Prism Central" }
+    description:
+      de: "Der allgemeine Gesundheitszustand von Prism Central weist Warnungen oder Fehler auf. Dies kann die Verwaltung angeschlossener Cluster sowie zentrale Dienste beeinträchtigen."
+      en: "The general health of Prism Central shows warnings or errors. This can affect the management of connected clusters and central services."
+    recommendation:
+      de: ["Aktive Health Alerts analysieren.", "Fehlerhafte Dienste identifizieren und beheben.", "Health Status regelmäßig überwachen."]
+      en: ["Analyse active health alerts.", "Identify and fix faulty services.", "Monitor the health status regularly."]
+    sources: ["v4:monitoring alerts (PC)"]
+    eval:
+      type: entities
+      source: "pc.alerts.filter(function(a){ return !a.resolved; })"
+      match: "x.severity === 'CRITICAL' || x.severity === 'WARNING'"
+      crit_match: "x.severity === 'CRITICAL'"
+      label: "x.title + ' (' + x.severity + ')'"
+      display: "(function(){ var l = pc.alerts.filter(function(a){ return !a.resolved; }); var c = l.filter(function(x){ return x.severity === 'CRITICAL'; }).length, w = l.filter(function(x){ return x.severity === 'WARNING'; }).length; return c + tr(' kritisch, ', ' critical, ') + w + tr(' Warnungen von ', ' warnings of ') + l.length + tr(' offenen Alerts', ' open alerts'); })()"
+    params: { warn_above: 0 }
+
+  - id: pc.health.services
+    scope: pc
+    severity: high
+    legacy: ["PC Services / MSP"]
+    title: { de: "PC-Dienste / MSP", en: "PC services / MSP" }
+    expected: { de: "Alle Dienste im Status Running", en: "All services running" }
+    description:
+      de: "Ein oder mehrere Prism Central Dienste (Microservices Platform) befinden sich nicht im Status „Running“ oder reagieren fehlerhaft. Dadurch können einzelne Funktionen eingeschränkt oder nicht verfügbar sein."
+      en: "One or more Prism Central services (Microservices Platform) are not in the \"Running\" state or respond incorrectly. Individual functions may be limited or unavailable."
+    recommendation:
+      de: ["Betroffene Dienste identifizieren.", "Prism Central Services neu starten.", "Ressourcen und Logdateien prüfen.", "Fehler gemäß Nutanix KB beheben."]
+      en: ["Identify the affected services.", "Restart Prism Central services.", "Check resources and log files.", "Resolve the issue according to the Nutanix KB."]
+    sources: ["v4:prism domain-managers (MSP status)", "v1 genesis service status"]
+    eval:
+      type: manual
+      # Hinweis: Prism Central liefert den Dienststatus nicht über die API; offene Alerts zu Diensten werden angezeigt.
+      status: >-
+        (function(){
+          var l = (pc.alerts || []).filter(function(a){ return !a.resolved && a.severity !== 'INFO' && /service|msp|genesis|stopped|microservice/i.test(String(a.title)); });
+          if (!l.length) return { status: 'ok' };
+          return { status: 'info', value: l.length + (l.length === 1 ? tr(' offener Alert zu Diensten', ' open alert about services') : tr(' offene Alerts zu Diensten', ' open alerts about services')), affected: l.map(function(a){ return a.title + ' (' + a.severity + ')'; }) };
+        })()
+
+  - id: pc.health.cluster-registration
+    scope: pc
+    severity: high
+    legacy: ["Cluster Registration"]
+    title: { de: "Cluster-Registrierung", en: "Cluster registration" }
+    expected: { de: "Alle registrierten Cluster verbunden", en: "All registered clusters connected" }
+    description:
+      de: "Mindestens ein Nutanix Cluster ist nicht ordnungsgemäß in Prism Central registriert oder die Synchronisation schlägt fehl. Dadurch stehen Verwaltungs- und Monitoringfunktionen nur eingeschränkt zur Verfügung."
+      en: "At least one Nutanix cluster is not properly registered with Prism Central or synchronisation fails. Management and monitoring functions are only partly available."
+    recommendation:
+      de: ["Clusterregistrierung überprüfen.", "Netzwerk- und Zertifikatsprobleme beheben.", "Synchronisationsstatus kontrollieren.", "Registrierung erneut durchführen."]
+      en: ["Check the cluster registration.", "Resolve network and certificate problems.", "Check the synchronisation status.", "Repeat the registration."]
+    sources: ["v4:prism registrations connectivityStatus"]
+    eval:
+      type: entities
+      source: "pc.registrations"
+      match: "x.connected !== true"
+      label: "x.cluster + tr(' (nicht verbunden)', ' (not connected)')"
+    params: { on_match: crit }
+
+  - id: pc.health.pcvm-cpu
+    scope: pc
+    severity: medium
+    legacy: ["PCVM CPU Usage"]
+    title: { de: "PCVM CPU-Auslastung", en: "PCVM CPU usage" }
+    expected: { de: "Unter 80 %", en: "Below 80 %" }
+    description:
+      de: "Die CPU-Auslastung der Prism Central VM liegt dauerhaft oberhalb des empfohlenen Bereichs. Dies kann zu Verzögerungen bei Verwaltungs- und Analysefunktionen führen."
+      en: "CPU usage of the Prism Central VM is permanently above the recommended range. This can delay management and analytics functions."
+    recommendation:
+      de: ["Ursache der erhöhten Last analysieren.", "Ressourcenbedarf prüfen.", "Prism Central entsprechend dimensionieren.", "Auslastung kontinuierlich überwachen."]
+      en: ["Analyse the cause of the increased load.", "Review the resource demand.", "Size Prism Central accordingly.", "Monitor usage continuously."]
+    sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    eval:
+      type: value
+      value: "pc.resources.cpuPct"
+      display: "pc.resources.cpuPct + ' %'"
+    params: { warn_above: 80, crit_above: 90 }
+
+  - id: pc.health.pcvm-memory
+    scope: pc
+    severity: medium
+    legacy: ["PCVM RAM Usage"]
+    title: { de: "PCVM RAM-Auslastung", en: "PCVM RAM usage" }
+    expected: { de: "Unter 80 %", en: "Below 80 %" }
+    description:
+      de: "Die Speicherauslastung der Prism Central VM befindet sich dauerhaft auf einem hohen Niveau. Dies kann die Stabilität und Reaktionsfähigkeit der Plattform beeinträchtigen."
+      en: "Memory usage of the Prism Central VM is permanently high. This can affect the stability and responsiveness of the platform."
+    recommendation:
+      de: ["Speicherverbrauch analysieren.", "Ressourcen gemäß Sizing Guide anpassen.", "Wachstum der Umgebung berücksichtigen."]
+      en: ["Analyse memory consumption.", "Adjust resources according to the sizing guide.", "Take environment growth into account."]
+    sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    eval:
+      type: value
+      value: "pc.resources.memPct"
+      display: "pc.resources.memPct + ' %'"
+    params: { warn_above: 80, crit_above: 90 }
+
+  - id: pc.health.pcvm-storage
+    scope: pc
+    severity: medium
+    legacy: ["PC Storage Check"]
+    title: { de: "PCVM Speicherplatz", en: "PCVM disk space" }
+    expected: { de: "Unter 80 % belegt", en: "Below 80 % used" }
+    description:
+      de: "Der verfügbare Speicherplatz der Prism Central VM befindet sich unterhalb der empfohlenen Reserve. Dies kann Auswirkungen auf Logdaten, Analysen und den Betrieb zentraler Dienste haben."
+      en: "Available disk space of the Prism Central VM is below the recommended reserve. This can affect log data, analytics and the operation of central services."
+    recommendation:
+      de: ["Speicherverbrauch analysieren.", "Nicht benötigte Daten bereinigen.", "Storage-Kapazität erweitern.", "Speicherwachstum überwachen."]
+      en: ["Analyse disk consumption.", "Clean up data that is not needed.", "Extend storage capacity.", "Monitor storage growth."]
+    sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    eval:
+      type: value
+      value: "pc.resources.diskPct"
+      display: "pc.resources.diskPct + ' %'"
+    params: { warn_above: 80, crit_above: 90 }
+
+  - id: pc.health.sizing
+    scope: pc
+    severity: medium
+    title: { de: "PC-Größe und Scale-Out", en: "PC size and scale-out" }
+    expected: { de: "PC-Größe passend zur Anzahl verwalteter VMs", en: "PC size matches the number of managed VMs" }
+    description:
+      de: "Die Größe der Prism Central Instanz passt nicht zur Anzahl der verwalteten VMs. Eine zu kleine Instanz führt zu Performanceproblemen; ohne Scale-Out besteht zudem keine Ausfallsicherheit der Verwaltungsebene."
+      en: "The size of the Prism Central instance does not match the number of managed VMs. An undersized instance causes performance problems; without scale-out the management plane is not highly available."
+    recommendation:
+      de: ["PC gemäß Sizing Guide vergrößern.", "Scale-Out-Deployment für Produktivumgebungen erwägen."]
+      en: ["Scale up PC according to the sizing guide.", "Consider a scale-out deployment for production environments."]
+    sources: ["v3 prism_central pc_size", "v4:prism shouldEnableHighAvailability"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!pc.size || pc.numVms === undefined || pc.numVms === null) return { status: 'unknown', reason: tr('Größe oder VM-Anzahl unbekannt', 'size or VM count unknown') };
+          var lim = { SMALL: p.x_small_max, LARGE: p.x_large_max, XLARGE: p.x_xlarge_max }[String(pc.size).toUpperCase()];
+          var info = pc.numVms + (lim ? tr(' von maximal ', ' of at most ') + lim : '') + ' VMs (' + pc.size + ', ' + (pc.scaleOut ? 'Scale-Out' : tr('Single-Instanz: keine Ausfallsicherheit der Verwaltungsebene', 'single instance: no high availability of the management plane')) + ')';
+          if (lim && pc.numVms > lim) return { status: 'warn', value: info };
+          return { status: 'ok', value: info };
+        })()
+    params: { x_small_max: 2500, x_large_max: 12500, x_xlarge_max: 25000 }

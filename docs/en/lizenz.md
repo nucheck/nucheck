@@ -1,0 +1,42 @@
+# License and scope
+
+[Deutsch](../lizenz.md) · English
+
+The health check can be used without a license for **one Prism Central and one Prism Element**. A license names the allowed number and unlocks additional modules. The license is checked **offline**: the license code is signed and verified in the container against a built-in key. There is no connection to the vendor and no telemetry.
+
+## 1. What is included without a license
+
+| Feature | Without a license | With a license |
+|---|---|---|
+| Checks for Prism Central and Prism Element | included | included |
+| Prism Central | one | the number the license names, in steps of one |
+| Prism Element (a monitored cluster) | one | the number the license names, in steps of one |
+| Additional modules Flow, Files, Objects | not included | the modules the license names, each one separately |
+| Service provider mode (several customers, receiver for collectors) | not available | with a service provider license, unlimited there and with all modules |
+
+A **Prism Element** is a monitored cluster, whether it is registered at a Prism Central or connected on its own. The Prism Central itself does not count as a Prism Element. The additional modules do **not** change the number of Prism Centrals and Prism Elements: a license with modules only leaves it at one Prism Central and one Prism Element.
+
+The checks of a module without a license are **not executed**. They appear neither in the results nor in the report.
+
+## 2. Entering a license
+
+The license code (`NTXHC1.…`) is entered in the interface under *Settings → License*. The scope (connected and allowed) and the expiry date are shown there as well. Alternatively it can be set at start with the variable `HC_LICENSE`, for example in the `.env` file of the container:
+
+```sh
+HC_LICENSE=NTXHC1.…
+```
+
+The vendor issues the license. It names the licensee, the number of Prism Centrals and Prism Elements, the modules and optionally an expiry date. Example: one Prism Central with three Prism Elements, plus the Files module.
+
+## 3. More clusters than allowed Prism Elements
+
+A Prism Central can manage several clusters. The health check monitors as many of them as Prism Elements are allowed (one without a license). After the connection test the first clusters stay on and the others are off. You can choose which clusters are monitored: switch an active one off, then another one can be switched on. The Prism Central itself is always included.
+
+A single Prism Element is an environment with exactly one cluster and counts as one Prism Element.
+
+## 4. When the license runs out
+
+- The scope without a license applies again. Existing results and reports stay readable.
+- If more is connected than allowed, **new runs do not start** until it fits again or the license has been renewed. Nothing is deleted.
+- Checks of modules that are no longer licensed are not executed in new runs. Older results are kept.
+- In service provider mode the number is never limited. If the service provider license runs out, the receiver accepts no more deliveries (the collectors buffer and deliver after the renewal), and new customers cannot be created.

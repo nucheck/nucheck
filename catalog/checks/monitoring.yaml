@@ -1,0 +1,260 @@
+# Monitoring, Logging und Betrieb (Cluster). Format siehe network.yaml.
+
+category: monitoring
+checks:
+  - id: mon.smtp
+    scope: cluster
+    severity: medium
+    legacy: ["SMTP Server"]
+    title: { de: "SMTP-Server", en: "SMTP server" }
+    expected: { de: "SMTP-Server konfiguriert, letzter Versand erfolgreich", en: "SMTP server configured, last delivery successful" }
+    description:
+      de: "Für das Cluster ist kein SMTP-Server konfiguriert oder die Konfiguration ist fehlerhaft. Dadurch können Alarmierungen und Benachrichtigungen nicht per E-Mail versendet werden."
+      en: "No SMTP server is configured for the cluster or the configuration is faulty. Alerts and notifications cannot be sent by email."
+    recommendation:
+      de: ["SMTP-Konfiguration prüfen und korrigieren.", "Testversand durchführen.", "Zustellbarkeit der Alarmierungen sicherstellen.", "SMTP-Konfiguration dokumentieren."]
+      en: ["Review and correct the SMTP configuration.", "Send a test email.", "Ensure alerts are delivered.", "Document the SMTP configuration."]
+    sources: ["v2 smtp (email_status, secure_mode)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.smtp;
+          if (!s || s.configured === null || s.configured === undefined) return { status: 'unknown', reason: tr('keine SMTP-Daten', 'no SMTP data') };
+          if (!s.configured) return { status: 'warn', value: tr('nicht konfiguriert', 'not configured') };
+          var bad = s.lastStatus && !/^(SUCCESS|OK)/i.test(String(s.lastStatus));
+          return { status: bad ? 'warn' : 'ok', value: s.server + ':' + s.port + (s.lastStatus ? ' (' + s.lastStatus + ')' : '') };
+        })()
+
+  - id: mon.alert-email
+    scope: cluster
+    severity: medium
+    legacy: ["Alerting Konfiguration"]
+    title: { de: "Alert-E-Mail-Empfänger", en: "Alert email recipients" }
+    expected: { de: "Alert-Mails aktiv, mindestens ein eigener Empfänger", en: "Alert emails enabled, at least one own recipient" }
+    description:
+      de: "Die Alarmierungsfunktion ist nicht vollständig konfiguriert oder es sind keine eigenen Empfänger hinterlegt. Kritische Ereignisse werden dadurch möglicherweise nicht rechtzeitig erkannt."
+      en: "Alerting is not fully configured or no own recipients are set. Critical events may not be detected in time."
+    recommendation:
+      de: ["Alarmierungsempfänger definieren.", "Benachrichtigungsrichtlinien überprüfen.", "Regelmäßige Funktionstests durchführen.", "Eskalationswege dokumentieren."]
+      en: ["Define alert recipients.", "Review notification policies.", "Perform regular function tests.", "Document escalation paths."]
+    sources: ["v4:monitoring / v2 alerts/configuration"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var a = c.alertEmail;
+          if (!a || a.enabled === null || a.enabled === undefined || !a.recipients) return { status: 'unknown', reason: tr('keine Alert-Konfiguration', 'no alert configuration') };
+          if (!a.enabled) return { status: 'warn', value: tr('Alert-Mails deaktiviert', 'alert e-mails disabled') };
+          var v = a.recipients.length + tr(' Empfänger', ' recipients') + (a.nutanixDefault ? ' (+ Nutanix)' : '');
+          if (a.recipients.length && c.smtp && c.smtp.configured === false) return { status: 'warn', value: v + tr(', aber SMTP nicht konfiguriert: Mails können nicht versendet werden', ', but SMTP is not configured: mails cannot be sent') };
+          return { status: a.recipients.length ? 'ok' : 'warn', value: v };
+        })()
+
+  - id: mon.alerts-critical
+    scope: cluster
+    severity: critical
+    legacy: ["Health Status"]
+    title: { de: "Offene Critical-Alerts", en: "Open critical alerts" }
+    expected: { de: "Keine offenen Critical-Alerts", en: "No open critical alerts" }
+    description:
+      de: "Der Cluster Health Status fasst den allgemeinen Zustand der Plattform zusammen. Es sind offene kritische Meldungen vorhanden, die die Stabilität oder Verfügbarkeit des Clusters beeinträchtigen können."
+      en: "The cluster health status summarises the overall state of the platform. Open critical alerts exist that can affect the stability or availability of the cluster."
+    recommendation:
+      de: ["Vorhandene Critical-Alerts analysieren.", "Kritische Meldungen priorisiert beheben.", "Zugehörige KB-Artikel beachten."]
+      en: ["Analyse the existing critical alerts.", "Resolve critical alerts as a priority.", "Consult the associated KB articles."]
+    sources: ["v4:monitoring alerts"]
+    eval:
+      type: entities
+      source: "c.alerts"
+      match: "String(x.severity).toUpperCase() === 'CRITICAL'"
+      display: "(function(){ var l = c.alerts || []; var n = l.filter(function(x){ return String(x.severity).toUpperCase() === 'CRITICAL'; }).length; return n + tr(' kritisch von ', ' critical of ') + l.length + tr(' offenen Alerts', ' open alerts'); })()"
+      label: "x.title + (x.entity ? ' (' + x.entity + ')' : '') + tr(', seit ', ', for ') + daysSince(x.createdAt) + tr(' Tagen', ' days')"
+    params: { crit_above: 0 }
+
+  - id: mon.alerts-warning-aged
+    scope: cluster
+    severity: medium
+    legacy: ["Events & Alarm Review"]
+    title: { de: "Alte Warning-Alerts", en: "Aged warning alerts" }
+    expected: { de: "Keine Warning-Alerts älter als 30 Tage", en: "No warning alerts older than 30 days" }
+    description:
+      de: "Es wurden wiederkehrende oder lange offene Warnmeldungen festgestellt, die bisher nicht bearbeitet wurden. Dies kann auf bestehende Betriebs- oder Infrastrukturprobleme hinweisen."
+      en: "Recurring or long-open warnings were found that have not been handled. This may indicate existing operational or infrastructure problems."
+    recommendation:
+      de: ["Wiederkehrende Events analysieren.", "Ursachen nachhaltig beheben.", "Nicht relevante Alerts quittieren bzw. Schwellwerte anpassen.", "Regelmäßige Alarmreviews etablieren."]
+      en: ["Analyse recurring events.", "Resolve root causes permanently.", "Acknowledge irrelevant alerts or adjust thresholds.", "Establish regular alert reviews."]
+    sources: ["v4:monitoring alerts"]
+    eval:
+      type: entities
+      source: "c.alerts"
+      match: "String(x.severity).toUpperCase() === 'WARNING' && daysSince(x.createdAt) > p.x_max_age_days"
+      display: "(function(){ var l = c.alerts || []; var n = l.filter(function(x){ return String(x.severity).toUpperCase() === 'WARNING' && daysSince(x.createdAt) > p.x_max_age_days; }).length; return n + tr(' Warnungen älter als ', ' warnings older than ') + p.x_max_age_days + tr(' Tage, von ', ' days, of ') + l.length + tr(' offenen Alerts', ' open alerts'); })()"
+      label: "x.title + ' (' + daysSince(x.createdAt) + tr(' Tage)', ' days)')"
+    params: { warn_above: 0, x_max_age_days: 30 }
+
+  - id: mon.alerts-unacknowledged
+    scope: cluster
+    severity: low
+    title: { de: "Unquittierte Alerts", en: "Unacknowledged alerts" }
+    expected: { de: "Höchstens 5 unquittierte Critical-/Warning-Alerts", en: "At most 5 unacknowledged critical/warning alerts" }
+    description:
+      de: "Es sind mehrere offene Critical- oder Warning-Alerts nicht quittiert. Ohne Quittierung ist nicht erkennbar, ob die Meldungen bereits bewertet oder bearbeitet wurden."
+      en: "Several open critical or warning alerts are not acknowledged. Without acknowledgement it is unclear whether they have been assessed or handled."
+    recommendation:
+      de: ["Alerts bewerten und quittieren oder beheben.", "Verantwortlichkeiten für die Alarmbearbeitung festlegen."]
+      en: ["Assess and acknowledge or resolve the alerts.", "Assign responsibility for alert handling."]
+    sources: ["v4:monitoring alerts.isAcknowledged"]
+    eval:
+      type: entities
+      source: "c.alerts"
+      match: "x.acknowledged === false && String(x.severity).toUpperCase() !== 'INFO'"
+      display: "(function(){ var l = c.alerts || []; var n = l.filter(function(x){ return x.acknowledged === false && String(x.severity).toUpperCase() !== 'INFO'; }).length; return n + tr(' unquittiert (ohne Info) von ', ' unacknowledged (without info) of ') + l.length + tr(' offenen Alerts', ' open alerts'); })()"
+      label: "x.title + ' (' + x.severity + ')'"
+    params: { warn_above: 5 }
+
+  - id: mon.health-checks-disabled
+    scope: cluster
+    severity: medium
+    title: { de: "Deaktivierte Health-Checks", en: "Disabled health checks" }
+    expected: { de: "Keine deaktivierten Health-Checks", en: "No disabled health checks" }
+    description:
+      de: "Mindestens ein NCC-/Health-Check ist deaktiviert. Probleme in den betroffenen Bereichen werden nicht mehr gemeldet."
+      en: "At least one NCC/health check is disabled. Problems in the affected areas are no longer reported."
+    recommendation:
+      de: ["Gründe für die Deaktivierung prüfen und dokumentieren.", "Nicht mehr begründete Deaktivierungen aufheben."]
+      en: ["Review and document the reasons for disabling.", "Re-enable checks whose deactivation is no longer justified."]
+    sources: ["v1 health_checks (enabled)"]
+    eval:
+      type: entities
+      source: "c.healthChecks.disabled"
+      match: "true"
+      display: "(function(){ var l = c.healthChecks.disabled; return l.length ? l.length + tr(' deaktiviert: ', ' disabled: ') + l.map(function(x){ return x.name || x.id; }).join(', ') : tr('keine deaktiviert', 'none disabled'); })()"
+      label: "x.id + (x.name ? ' – ' + x.name : '')"
+    params: { on_match: warn }
+
+  - id: mon.health-checks-modified
+    scope: cluster
+    severity: low
+    title: { de: "Geänderte Health-Check-Schwellwerte", en: "Modified health check thresholds" }
+    expected: { de: "Keine abweichenden Schwellwerte", en: "No deviating thresholds" }
+    description:
+      de: "Bei Health-Checks wurden Schwellwerte gegenüber dem Standard verändert. Das kann berechtigt sein, sollte aber nachvollziehbar dokumentiert sein, damit keine Probleme verdeckt werden."
+      en: "Thresholds of health checks were changed from their defaults. This may be justified but should be documented so that no problems are hidden."
+    recommendation:
+      de: ["Abweichungen prüfen und dokumentieren.", "Unbegründete Änderungen auf den Standard zurücksetzen."]
+      en: ["Review and document deviations.", "Reset unjustified changes to the default."]
+    sources: ["v1 health_checks (Parameter vs. Default, modifiedByUsername)"]
+    eval:
+      type: entities
+      source: "c.healthChecks.modified"
+      match: "true"
+      display: "(function(){ var l = c.healthChecks.modified; return l.length ? l.length + tr(' geändert: ', ' modified: ') + uniq(l.map(function(x){ return x.id; })).join(', ') : tr('keine geändert', 'none modified'); })()"
+      label: "x.id + ': ' + x.param + ' = ' + x.value + (x.default !== undefined ? ' (Standard ' + x.default + ')' : '') + (x.by ? ' – ' + x.by : '')"
+    params: { on_match: warn }
+
+  - id: mon.alert-policies
+    scope: cluster
+    severity: low
+    info: true
+    title: { de: "Alert-Policies", en: "Alert policies" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die Anzahl benutzerdefinierter Alert-Policies des Clusters."
+      en: "Shows the number of custom alert policies of the cluster."
+    recommendation:
+      de: ["Alert-Policies für betriebskritische Metriken ergänzen."]
+      en: ["Add alert policies for operationally critical metrics."]
+    sources: ["v4:monitoring policies"]
+    eval:
+      type: value
+      value: "(c.alertPolicies === null || c.alertPolicies === undefined) ? null : c.alertPolicies + tr(' Policies', ' policies')"
+
+  - id: mon.syslog
+    scope: cluster
+    severity: medium
+    title: { de: "Syslog-Weiterleitung", en: "Syslog forwarding" }
+    expected: { de: "Mindestens ein Syslog-Server konfiguriert", en: "At least one syslog server configured" }
+    description:
+      de: "Es ist kein Remote-Syslog-Server konfiguriert. Logs verbleiben nur lokal auf den CVMs und gehen bei Ausfällen oder Manipulation verloren; eine zentrale Auswertung und Revisionssicherheit sind nicht gegeben."
+      en: "No remote syslog server is configured. Logs remain only on the CVMs and are lost on failure or tampering; central analysis and audit-proof logging are not possible."
+    recommendation:
+      de: ["Remote-Syslog-Server (möglichst per TCP/TLS) konfigurieren.", "Relevante Module (Audit, API, Alerts, Flow) weiterleiten.", "Zentrale Log-Auswertung anbinden."]
+      en: ["Configure a remote syslog server (preferably over TCP/TLS).", "Forward relevant modules (audit, API, alerts, flow).", "Connect central log analysis."]
+    sources: ["v4:clustermgmt rsyslog-servers", "v1 rsyslog"]
+    eval:
+      type: value
+      value: "len(c.syslog.servers)"
+      display: "len(c.syslog.servers) ? len(c.syslog.servers) + ' (' + c.syslog.servers.map(function(s){ return s.address + ':' + s.port + '/' + s.protocol; }).join(', ') + ')' : tr('keine', 'none')"
+    params: { warn_below: 1 }
+
+  - id: mon.snmp
+    scope: cluster
+    severity: low
+    title: { de: "SNMP", en: "SNMP" }
+    expected: { de: "SNMP nur mit SNMPv3, sofern aktiv", en: "SNMP only with SNMPv3 if enabled" }
+    description:
+      de: "SNMP ist aktiviert, erlaubt aber ältere Protokollversionen (v1/v2c) mit unverschlüsselter Community-Authentifizierung."
+      en: "SNMP is enabled but allows older protocol versions (v1/v2c) with unencrypted community authentication."
+    recommendation:
+      de: ["Auf SNMPv3 mit Authentifizierung und Verschlüsselung umstellen.", "Nicht genutztes SNMP deaktivieren."]
+      en: ["Switch to SNMPv3 with authentication and encryption.", "Disable SNMP if it is not used."]
+    sources: ["v1 snmp"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.snmp;
+          if (!s || s.enabled === null || s.enabled === undefined) return { status: 'unknown', reason: tr('keine SNMP-Daten', 'no SNMP data') };
+          if (!s.enabled) return { status: 'ok', value: tr('nicht aktiv', 'not active') };
+          if (s.v3Only === null || s.v3Only === undefined) return { status: 'unknown', reason: tr('nicht prüfbar, meist fehlende Rechte (Prism Element verweigert den Zugriff mit Prism Viewer; Super Admin verlangt der Health Check bewusst nicht, siehe „Einrichtung“ im Collector)', 'not checkable, usually missing permissions (Prism Element denies access with Prism Viewer; the Health Check deliberately does not require Super Admin, see "Setup" in the collector)') };
+          if (!s.v3Only && !s.users && !s.traps) return { status: 'info', value: tr('aktiv, aber ohne Benutzer und Trap-Ziele; ältere Versionen erlaubt (SNMPv2c-Communities nennt die API nicht)', 'enabled, but without users and trap targets; older versions allowed (the API does not list SNMPv2c communities)') };
+          return { status: s.v3Only ? 'ok' : 'warn', value: s.v3Only ? tr('nur SNMPv3', 'SNMPv3 only') : tr('ältere Versionen erlaubt', 'older versions allowed') };
+        })()
+
+  - id: mon.pulse
+    scope: cluster
+    severity: medium
+    legacy: ["Pulse Status"]
+    title: { de: "Pulse", en: "Pulse" }
+    expected: { de: "Pulse aktiv und verbunden", en: "Pulse enabled and connected" }
+    description:
+      de: "Nutanix Pulse ermöglicht die automatische Übermittlung von Telemetrie- und Supportdaten an Nutanix. Außerdem ermöglicht Pulse die Generierung von Auto-Support-Cases im Falle eines Hardwaredefekts oder kritischer Zustände im Cluster. Es wurde festgestellt, dass Pulse deaktiviert ist oder keine Datenübertragung stattfindet. Dadurch können proaktive Supportleistungen eingeschränkt sein."
+      en: "Nutanix Pulse automatically transmits telemetry and support data to Nutanix and can open auto-support cases on hardware failures or critical cluster states. Pulse is disabled or no data is transmitted, so proactive support may be limited."
+    recommendation:
+      de: ["Pulse aktivieren, sofern datenschutzrechtlich zulässig.", "Konnektivität zu Nutanix prüfen.", "Pulse-Übertragungsstatus regelmäßig kontrollieren."]
+      en: ["Enable Pulse if permitted by data protection requirements.", "Verify connectivity to Nutanix.", "Check the Pulse transmission status regularly."]
+    sources: ["v1 pulse"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = c.pulse;
+          if (!s || s.enabled === null || s.enabled === undefined) return { status: 'unknown', reason: tr('keine Pulse-Daten', 'no Pulse data') };
+          if (!s.enabled) return { status: 'warn', value: tr('deaktiviert', 'disabled') };
+          var bad = s.connectionStatus && !/^(CONNECTED|OK|SUCCESS)/i.test(String(s.connectionStatus));
+          return { status: bad ? 'warn' : 'ok', value: tr('aktiv', 'active') + (s.connectionStatus ? ' (' + s.connectionStatus + ')' : '') };
+        })()
+
+  - id: mon.tasks-failed
+    scope: cluster
+    severity: medium
+    title: { de: "Fehlgeschlagene Tasks (30 Tage)", en: "Failed tasks (30 days)" }
+    expected: { de: "Höchstens 10 fehlgeschlagene Tasks in 30 Tagen", en: "At most 10 failed tasks in 30 days" }
+    description:
+      de: "In den letzten 30 Tagen sind auffällig viele Tasks fehlgeschlagen. Häufungen deuten auf wiederkehrende Betriebsprobleme, fehlerhafte Automatisierung oder Infrastrukturstörungen hin."
+      en: "An unusually high number of tasks failed in the last 30 days. Clusters of failures indicate recurring operational problems, faulty automation or infrastructure issues."
+    recommendation:
+      de: ["Häufigste fehlgeschlagene Operationen analysieren.", "Ursachen beheben und Automatisierungen prüfen."]
+      en: ["Analyse the most frequent failed operations.", "Fix root causes and review automations."]
+    sources: ["v4:prism tasks"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.tasksFailed30d;
+          if (l === null || l === undefined) return { status: 'unknown', reason: tr('keine Task-Daten', 'no task data') };
+          var g = taskGroups(l);
+          return { status: l.length > p.x_warn_above ? 'warn' : 'ok', value: taskText(l, g), affected: g.map(taskGroupLabel) };
+        })()
+    params: { x_warn_above: 10 }

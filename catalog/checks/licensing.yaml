@@ -1,0 +1,44 @@
+# Lizenz und Support (Cluster). Format siehe network.yaml.
+# Lizenzen und Ablauf gehören zu Prism Central und stehen in pc-licensing.yaml (PC-Scope). Hier nur, was der Cluster selbst meldet.
+
+category: licensing
+checks:
+  - id: lic.violations
+    scope: cluster
+    severity: high
+    legacy: ["License Status"]
+    title: { de: "Lizenzverstöße", en: "License violations" }
+    expected: { de: "Keine Lizenzverstöße", en: "No license violations" }
+    description:
+      de: "Es wurden fehlende, abgelaufene oder nicht korrekt zugewiesene Lizenzen festgestellt. Dadurch können Funktionen eingeschränkt oder Supportleistungen beeinträchtigt werden."
+      en: "Missing, expired or incorrectly assigned licenses were found. Features may be restricted or support may be affected."
+    recommendation:
+      de: ["Lizenzstatus überprüfen.", "Fehlende Lizenzen zuweisen.", "Ablaufdaten überwachen.", "Lizenzbestand regelmäßig validieren."]
+      en: ["Review the license status.", "Assign missing licenses.", "Monitor expiry dates.", "Validate the license inventory regularly."]
+    sources: ["v1 license (violations)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var l = c.licensing;
+          if (!l || ((l.violations === null || l.violations === undefined) && (l.nonCompliantFeatures === null || l.nonCompliantFeatures === undefined))) return { status: 'unknown', reason: tr('keine Compliance-Daten', 'no compliance data') };
+          var v = (l.violations || []).map(String);
+          if (v.length) return { status: 'crit', value: v.length + tr(' Verstöße: ', ' violations: ') + v.join('; '), affected: v };
+          if (l.nonCompliantFeatures === true) return { status: 'crit', value: tr('nicht lizenzkonforme Features gemeldet (Prism Element)', 'non-compliant features reported (Prism Element)') };
+          return { status: 'ok', value: tr('keine Lizenzverstöße', 'no license violations') };
+        })()
+
+  - id: lic.support-status
+    scope: cluster
+    severity: medium
+    legacy: ["Support Status Hardware / Software"]
+    title: { de: "Supportvertrag Hardware / Software", en: "Hardware / software support contract" }
+    expected: { de: "Aktiver Supportvertrag für alle Komponenten", en: "Active support contract for all components" }
+    description:
+      de: "Für Teile der eingesetzten Hardware oder Software besteht kein aktiver Supportvertrag mehr. Dadurch können Fehlerbehebungen und Herstellerunterstützung eingeschränkt sein."
+      en: "For parts of the hardware or software in use there is no active support contract. Fixes and vendor support may be limited."
+    recommendation:
+      de: ["Supportstatus aller Komponenten prüfen.", "Supportverträge verlängern.", "Nicht unterstützte Komponenten ersetzen.", "Supportlaufzeiten dokumentieren."]
+      en: ["Check the support status of all components.", "Renew support contracts.", "Replace unsupported components.", "Document support terms."]
+    sources: ["manuell"]
+    eval: { type: manual }
