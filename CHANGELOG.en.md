@@ -2,7 +2,21 @@
 
 [Deutsch](CHANGELOG.md) · English
 
-The main changes per version, newest first. Versions `0.1.0` to `0.1.6` are summarized here.
+The changes per version, newest first. They match the texts of the release pages.
+
+## 0.1.8
+
+**New**
+- **Terms of use and third-party licenses in the application:** Health check and collector show them under “License” (sidebar, sign-in page, Settings → About, collector footer), in German and English. The texts are also available as `LICENSE.md` and `THIRD-PARTY-NOTICES.md` in the repository and in the images under `/licenses`.
+- **Acceptance at the first sign-in:** An administrator confirms the terms of use once per installation, and again when the text changes. The collector asks once per browser. With `HC_ACCEPT_TERMS=true` the operator accepts by configuration (for automated installations).
+- **Author notice** “© 2026 nucheck” in the health check and the collector.
+
+**Clarified**
+- Without a license anyone may use the software for their own organization. Services for third parties, for example health checks for customers, need the service provider license. Passing it on, selling and modifying it is not permitted.
+
+**Notes**
+- After the update the prompt for the terms of use appears at the first sign-in. It affects only the interface: the deliveries of the collectors continue.
+- The central and the collectors can be updated independently of each other.
 
 ## 0.1.7
 
@@ -15,6 +29,8 @@ Catalog `2026.11.28` (207 checks).
 - Note: Whether a volume group is internal is reported by the collector. Raise the central and the collectors to `0.1.7`.
 
 ## 0.1.0 to 0.1.6
+
+Summary of versions `0.1.0` to `0.1.6`.
 
 ### Health check
 - Check catalog with runs, scoring, comparison between runs and PDF or Markdown report. Interface, help and reports in German and English.

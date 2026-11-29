@@ -2,7 +2,21 @@
 
 Deutsch · [English](CHANGELOG.en.md)
 
-Die wichtigsten Änderungen je Version, die neueste zuerst. Die Versionen `0.1.0` bis `0.1.6` sind hier zusammengefasst.
+Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
+
+## 0.1.8
+
+**Neu**
+- **Nutzungsbedingungen und Drittlizenzen in der Anwendung:** Health Check und Collector zeigen sie unter „Lizenz“ (Seitenleiste, Anmeldeseite, Einstellungen → Über, Fußzeile des Collectors), auf Deutsch und Englisch. Die Texte liegen auch als `LICENSE.md` und `THIRD-PARTY-NOTICES.md` im Repository und in den Images unter `/licenses`.
+- **Zustimmung beim ersten Anmelden:** Ein Administrator bestätigt die Nutzungsbedingungen einmal je Installation, bei einer geänderten Fassung erneut. Der Collector fragt einmal je Browser. Mit `HC_ACCEPT_TERMS=true` akzeptiert der Betreiber durch die Konfiguration (für automatisierte Installationen).
+- **Urheberangabe** „© 2026 nucheck“ in Health Check und Collector.
+
+**Klargestellt**
+- Ohne Lizenz darf jeder die Software für die eigene Organisation nutzen. Leistungen für Dritte, zum Beispiel Health Checks für Kunden, brauchen die Systemhaus-Lizenz. Weitergeben, verkaufen und verändern ist nicht erlaubt.
+
+**Hinweise**
+- Nach dem Update erscheint beim ersten Anmelden die Abfrage der Nutzungsbedingungen. Sie betrifft nur die Oberfläche: Die Lieferungen der Collectors laufen weiter.
+- Zentrale und Collectors lassen sich unabhängig voneinander aktualisieren.
 
 ## 0.1.7
 
@@ -15,6 +29,8 @@ Katalog `2026.11.28` (207 Prüfungen).
 - Hinweis: Die Angabe, ob eine Volume Group intern ist, liefert der Collector. Zentrale und Collectors auf `0.1.7` heben.
 
 ## 0.1.0 bis 0.1.6
+
+Zusammenfassung der Versionen `0.1.0` bis `0.1.6`.
 
 ### Health Check
 - Prüfkatalog mit Läufen, Bewertung (Score), Vergleich zwischen Läufen und PDF- oder Markdown-Bericht. Oberfläche, Hilfe und Berichte auf Deutsch und Englisch.
