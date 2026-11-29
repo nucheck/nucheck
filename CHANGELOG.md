@@ -4,6 +4,12 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.9
+
+**Geändert**
+- `HC_ACCEPT_TERMS=true` gilt jetzt auch im Collector (Einmal-Modus und Dauerbetrieb): Die Oberfläche fragt dann nicht nach den Nutzungsbedingungen. Bisher wirkte die Variable nur im Health Check.
+- Die Images nennen die Nutzungsbedingungen als Lizenz.
+
 ## 0.1.8
 
 **Neu**

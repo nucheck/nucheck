@@ -137,6 +137,7 @@ volumes:
 | Variable | Pflicht | Standard | Wirkung |
 |---|---|---|---|
 | `HC_COLLECTOR_MODE` | nein | `once` | `once` (Einmal-Sammlung) oder `service` (Dauerbetrieb) |
+| `HC_ACCEPT_TERMS` | nein | `false` | `true`: Der Betreiber akzeptiert die Nutzungsbedingungen durch die Konfiguration, die Oberfläche fragt nicht danach. Sonst fragt der Collector einmal je Browser |
 | `HC_COLLECTOR_KEY` | im Dauerbetrieb | – | Schlüssel für gespeicherte Zugangsdaten, Base64 von genau 32 Bytes (`openssl rand -base64 32`) |
 | `HC_COLLECTOR_KEY_FILE` | alternativ | – | Datei mit diesem Schlüssel (Docker-Secret). Hat `HC_COLLECTOR_KEY` keinen Wert, wird die Datei gelesen |
 | `HC_CONNECTION_CODE` | nein | – | Verbindungscode für eine automatische Registrierung beim ersten Start (Rollout ohne Oberfläche) |
