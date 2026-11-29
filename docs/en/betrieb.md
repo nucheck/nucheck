@@ -45,6 +45,7 @@ Data lives in the volume `/data` (database, raw data, TLS certificate). The file
 | `HC_INGEST_LISTEN` | no | off | Address of the **second listener** for collector deliveries, e.g. `:8444`. It serves **only** `/ingest/v1/…` (no interface, no cookies). Only active in service provider mode with a license and with reception switched on. See section 5 |
 | `HC_PUBLIC_URL` | no | – | Start value of the public address at which collectors deliver (e.g. `https://hc.example.com`). The setting in the interface takes precedence |
 | `HC_INGEST_TRUST_PROXY` | no | `false` | `true`: the client address for the limits is taken from `X-Forwarded-For` (only behind a reverse proxy that sets and overwrites the header) |
+| `HC_ACCEPT_TERMS` | no | `false` | `true`: the operator accepts the terms of use by configuration and the interface does not ask for it (automated installations). Otherwise an administrator confirms the terms of use at the first sign-in |
 | `HC_ENCRYPT_EXISTING` | no | `false` | `true`: at the start the **existing** health checks are encrypted (new data is always encrypted). Make a backup first. Alternatively in the settings with a confirmation. See section 6 |
 | `HC_SUPPORT_CONTACT` | no | – | Contact shown when there are problems with the reference data (e.g. e-mail) |
 | `HC_LISTEN` | no | `:8080` (image: `:8443`) | Address and port in the container |
