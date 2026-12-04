@@ -132,6 +132,7 @@ The collector is a small container of its own for environments the health check 
 | Feature | What it does |
 |---|---|
 | No telemetry | The vendor receives no data |
+| Update notice | A newer version is shown (public list once a day, without information about the installation), can be switched off in the interface (health check and collector) or with `HC_UPDATE_CHECK=off` |
 | Stored encrypted | Results, raw data, NCC output and imported files are stored encrypted; a wrong key prevents the start instead of damaging data |
 | End to end | Every delivery is signed and encrypted for the receiver, a proxy sees only ciphertext |
 | Passwords | User passwords are stored only as a hash, credentials for Prism Central encrypted |
