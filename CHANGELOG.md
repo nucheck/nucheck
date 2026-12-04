@@ -4,6 +4,16 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.10
+
+**Neu**
+- Update-Hinweis: Der Health Check fragt einmal täglich die öffentliche Liste der Veröffentlichungen (GitHub, Projekt `nucheck/nucheck`) nach der neuesten Version. Ist sie neuer, sehen Administratoren in der Seitenleiste „Update verfügbar“ mit Link auf die Release-Seite. Unter Einstellungen → Über stehen die neueste Version, der Zeitpunkt der letzten Prüfung und der Knopf „Jetzt prüfen“. Es wird nichts automatisch aktualisiert, und die Anfrage enthält keine Angaben zur Installation.
+- Abschalten: Haken „Nach neuen Versionen fragen“ unter Einstellungen → Über (Administrator) oder auf der Startseite des Collectors; `HC_UPDATE_CHECK=off` schaltet die Abfrage fest aus. Ohne Internetzugang bleibt der Hinweis still.
+- Zentrale und Collector: Die Zentrale meldet ihre Version als neueste an die Collectors, die Collector-Liste zeigt „Update verfügbar“ bei älteren Collectors. Ein bei einer Zentrale angemeldeter Collector fragt niemanden sonst; ohne Anmeldung fragt der Dauer-Collector selbst. Der Einmal-Collector fragt nie.
+
+**Geändert**
+- Abhängigkeiten der Oberfläche aktualisiert.
+
 ## 0.1.9
 
 **Geändert**

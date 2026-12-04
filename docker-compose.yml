@@ -34,6 +34,7 @@ services:
       HC_ENCRYPT_EXISTING: ${HC_ENCRYPT_EXISTING:-false}
       HC_ACCEPT_TERMS: ${HC_ACCEPT_TERMS:-false}
       HC_SUPPORT_CONTACT: ${HC_SUPPORT_CONTACT:-}   # erscheint bei Problemen mit den Referenzdaten
+      HC_UPDATE_CHECK: ${HC_UPDATE_CHECK:-on}       # off: keine Anfrage nach einer neueren Version
       HC_TLS_CERT: ${HC_TLS_CERT:-}
       HC_TLS_KEY: ${HC_TLS_KEY:-}
     volumes:

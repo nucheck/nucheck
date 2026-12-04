@@ -4,6 +4,16 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.10
+
+**New**
+- Update notice: the health check asks the public list of releases (GitHub, project `nucheck/nucheck`) for the newest version once a day. If it is newer, administrators see “Update available” in the sidebar with a link to the release page. Under Settings → About you find the newest version, the time of the last check and the “Check now” button. Nothing is updated automatically, and the request contains no information about the installation.
+- Switching off: the box “Ask for new versions” under Settings → About (administrator) or on the start page of the collector; `HC_UPDATE_CHECK=off` switches the request off for good. Without internet access the notice stays quiet.
+- Receiver and collector: the receiver announces its own version as the newest to the collectors, and the collector list shows “update available” for older collectors. A collector registered at a receiver asks nobody else; without registration the permanent collector asks itself. The one-off collector never asks.
+
+**Changed**
+- Dependencies of the interface updated.
+
 ## 0.1.9
 
 **Changed**

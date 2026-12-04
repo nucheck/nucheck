@@ -17,6 +17,7 @@ services:
       HC_ACCESS_TOKEN: ${HC_ACCESS_TOKEN:-}    # leer = zufällig bei jedem Start (nur einmalig)
       HC_COLLECTOR_MODE: ${HC_COLLECTOR_MODE:-once}      # once | service
       HC_ACCEPT_TERMS: ${HC_ACCEPT_TERMS:-false}         # true: Nutzungsbedingungen durch die Konfiguration akzeptiert, die Oberfläche fragt nicht
+      HC_UPDATE_CHECK: ${HC_UPDATE_CHECK:-on}            # nur Dauerbetrieb ohne Registrierung: off = keine Anfrage nach einer neueren Version
       HC_COLLECTOR_KEY: ${HC_COLLECTOR_KEY:-}            # nur Dauerbetrieb: Schlüssel für gespeicherte Zugangsdaten
       HC_CONNECTION_CODE: ${HC_CONNECTION_CODE:-}        # nur Dauerbetrieb: Verbindungscode (automatische Registrierung)
       # Alternative zum Verbindungscode (nur Dauerbetrieb): die Einzelwerte der Zentrale
