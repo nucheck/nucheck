@@ -47,6 +47,7 @@ Data lives in the volume `/data` (database, raw data, TLS certificate). The file
 | `HC_INGEST_TRUST_PROXY` | no | `false` | `true`: the client address for the limits is taken from `X-Forwarded-For` (only behind a reverse proxy that sets and overwrites the header) |
 | `HC_ACCEPT_TERMS` | no | `false` | `true`: the operator accepts the terms of use by configuration and the interface does not ask for it (automated installations). Otherwise an administrator confirms the terms of use at the first sign-in |
 | `HC_ENCRYPT_EXISTING` | no | `false` | `true`: at the start the **existing** health checks are encrypted (new data is always encrypted). Make a backup first. Alternatively in the settings with a confirmation. See section 6 |
+| `HC_UPDATE_CHECK` | no | `on` | `off`: no request for a newer version, **for good**: the box in the interface is then locked. Otherwise the box “Ask for new versions” decides (Settings → About, administrator; default on): the public list of releases is asked once a day (without any information about the installation), administrators see the notice in the sidebar |
 | `HC_SUPPORT_CONTACT` | no | – | Contact shown when there are problems with the reference data (e.g. e-mail) |
 | `HC_LISTEN` | no | `:8080` (image: `:8443`) | Address and port in the container |
 | `HC_DATA_DIR` | no | `/data` | Data directory in the container |
@@ -138,6 +139,7 @@ volumes:
 |---|---|---|---|
 | `HC_COLLECTOR_MODE` | no | `once` | `once` (one-off collection) or `service` (permanent) |
 | `HC_ACCEPT_TERMS` | no | `false` | `true`: the operator accepts the terms of use by configuration and the interface does not ask for it. Otherwise the collector asks once per browser |
+| `HC_UPDATE_CHECK` | no | `on` | Permanent mode without registration only: once a day ask the public list of releases for a newer version (without any information about the collector). Once registered, the notice comes from the receiver and nobody else is asked. `off` switches request and notice off for good; otherwise the box “Ask for new versions” on the collector start page decides (default on) |
 | `HC_COLLECTOR_KEY` | in permanent mode | – | Key for stored credentials, base64 of exactly 32 bytes (`openssl rand -base64 32`) |
 | `HC_COLLECTOR_KEY_FILE` | alternatively | – | File with this key (Docker secret). If `HC_COLLECTOR_KEY` has no value, the file is read |
 | `HC_CONNECTION_CODE` | no | – | Connection code for an automatic registration at the first start (rollout without the interface) |
@@ -288,6 +290,7 @@ A collector that is **waiting** (code never used), **revoked** or **signed off b
 
 - **Back up:** the volume `/data` (e.g. `docker run --rm -v <volume>:/data -v $PWD:/backup busybox tar czf /backup/hc-data.tgz -C /data .`) **and, separately,** the master key. Without the key the backup is worthless because credentials and results are encrypted.
 - **Update:** pull the new image and recreate the container (`docker compose pull && docker compose up -d`). The database is migrated at the start. Back up first.
+- **Update notice:** the health check asks the public list of releases for the newest version once a day and shows administrators “Update available” with a link to the release page (Settings → About shows the version, the time and “Check now”). Nothing is updated automatically. Without internet access the notice stays quiet (no banner, only shown under Settings → About). Switch off with the box “Ask for new versions” (Settings → About, administrator) or for good with `HC_UPDATE_CHECK=off`. Collector and receiver should have the same version number: the receiver announces its own version as the newest to the collectors, and the collector list shows “update available” for older collectors.
 - **Health check:** `/healthz` (set up as `HEALTHCHECK` in the image).
 
 ### Retention and deletion

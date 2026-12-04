@@ -48,6 +48,7 @@ Daten liegen im Volume `/data` (Datenbank, Rohdaten, TLS-Zertifikat). Das Dateis
 | `HC_ACCEPT_TERMS` | nein | `false` | `true`: Der Betreiber akzeptiert die Nutzungsbedingungen durch die Konfiguration, die Oberfläche fragt nicht danach (automatisierte Installationen). Sonst bestätigt beim ersten Anmelden ein Administrator die Nutzungsbedingungen |
 | `HC_ENCRYPT_EXISTING` | nein | `false` | `true`: Beim Start werden die **bereits vorhandenen** Health Checks verschlüsselt (neue Daten sind immer verschlüsselt). Vorher ein Backup anlegen. Alternativ in den Einstellungen mit Bestätigung. Siehe Abschnitt 6 |
 | `HC_SUPPORT_CONTACT` | nein | – | Kontakt, der bei Problemen mit den Referenzdaten angezeigt wird (z. B. E-Mail) |
+| `HC_UPDATE_CHECK` | nein | `on` | `off`: keine Anfrage nach einer neueren Version, **fest**: der Haken in der Oberfläche ist dann gesperrt. Sonst entscheidet der Haken „Nach neuen Versionen fragen“ (Einstellungen → Über, Administrator; Standard an): einmal täglich wird die öffentliche Liste der Veröffentlichungen gefragt (ohne Angaben zur Installation), Administratoren sehen den Hinweis in der Seitenleiste |
 | `HC_LISTEN` | nein | `:8080` (Image: `:8443`) | Adresse und Port im Container |
 | `HC_DATA_DIR` | nein | `/data` | Datenverzeichnis im Container |
 | `HC_TLS` | nein | `auto` | `auto`: HTTPS, selbstsigniertes Zertifikat beim ersten Start. `off`: reines HTTP, nur hinter einem Reverse Proxy |
@@ -138,6 +139,7 @@ volumes:
 |---|---|---|---|
 | `HC_COLLECTOR_MODE` | nein | `once` | `once` (Einmal-Sammlung) oder `service` (Dauerbetrieb) |
 | `HC_ACCEPT_TERMS` | nein | `false` | `true`: Der Betreiber akzeptiert die Nutzungsbedingungen durch die Konfiguration, die Oberfläche fragt nicht danach. Sonst fragt der Collector einmal je Browser |
+| `HC_UPDATE_CHECK` | nein | `on` | Nur Dauerbetrieb ohne Registrierung: einmal täglich die öffentliche Liste der Veröffentlichungen nach einer neueren Version fragen (ohne Angaben zum Collector). Mit Registrierung kommt der Hinweis von der Zentrale und es wird niemand sonst gefragt. `off` schaltet Anfrage und Hinweis fest ab; sonst entscheidet der Haken „Nach neuen Versionen fragen“ auf der Startseite des Collectors (Standard an) |
 | `HC_COLLECTOR_KEY` | im Dauerbetrieb | – | Schlüssel für gespeicherte Zugangsdaten, Base64 von genau 32 Bytes (`openssl rand -base64 32`) |
 | `HC_COLLECTOR_KEY_FILE` | alternativ | – | Datei mit diesem Schlüssel (Docker-Secret). Hat `HC_COLLECTOR_KEY` keinen Wert, wird die Datei gelesen |
 | `HC_CONNECTION_CODE` | nein | – | Verbindungscode für eine automatische Registrierung beim ersten Start (Rollout ohne Oberfläche) |
@@ -288,6 +290,7 @@ Ein Collector, der **wartet** (Code nie benutzt), **gesperrt** oder **vom Kunden
 
 - **Sichern:** das Volume `/data` (z. B. `docker run --rm -v <volume>:/data -v $PWD:/backup busybox tar czf /backup/hc-data.tgz -C /data .`) **und getrennt davon** den Hauptschlüssel. Ohne den Schlüssel ist das Backup wertlos, weil Zugangsdaten und Ergebnisse verschlüsselt sind.
 - **Aktualisieren:** neues Image holen und den Container neu erstellen (`docker compose pull && docker compose up -d`). Die Datenbank wird beim Start migriert. Vorher sichern.
+- **Update-Hinweis:** Der Health Check fragt einmal täglich die öffentliche Liste der Veröffentlichungen nach der neuesten Version und zeigt Administratoren „Update verfügbar“ mit Link auf die Release-Seite (Einstellungen → Über zeigt Version, Zeitpunkt und „Jetzt prüfen“). Es wird nichts automatisch aktualisiert. Ohne Internetzugang bleibt der Hinweis still (kein Banner, nur Anzeige unter Einstellungen → Über). Abschalten mit dem Haken „Nach neuen Versionen fragen“ (Einstellungen → Über, Administrator) oder fest mit `HC_UPDATE_CHECK=off`. Collector und Zentrale sollten dieselbe Versionsnummer haben: Die Zentrale meldet ihre Version als neueste an die Collectors, die Collector-Liste zeigt „Update verfügbar“ bei älteren Collectors.
 - **Gesundheitsprüfung:** `/healthz` (im Image als `HEALTHCHECK` eingerichtet).
 
 ### Aufbewahrung und Löschen

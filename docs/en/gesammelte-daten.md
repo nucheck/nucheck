@@ -60,7 +60,8 @@ The file is encrypted for the key of the service provider. On the way and in int
 - **One-off collector:** the customer downloads the file and hands it over themselves.
 - **Permanent collector:** the collector delivers automatically on a schedule (quarterly by default) to the address from the connection code. It is shown to the customer **before registration**. The customer can **pause** sending and **sign off** at any time.
 - At the service provider facts and raw data are stored **encrypted** (key only with the operator). Raw data is deleted automatically after **12 months**, assessment and report stay. When a customer is deleted, raw data and deliveries disappear too. Details: [betrieb.md](betrieb.md), “Retention and deletion”.
-- **The vendor of the software receives no data.** There is no telemetry. The Health Check only fetches public reference data (lifecycle lists and configuration maximums) from Nutanix pages and uploads nothing about customers.
+- **The vendor of the software receives no data.** There is no telemetry. The Health Check fetches public reference data (lifecycle lists and configuration maximums) from Nutanix pages and uploads nothing about customers.
+- **Update notice:** the Health Check asks the public list of releases (GitHub, project `nucheck/nucheck`) for the newest version once a day. The request contains no information about the installation (no version, no identifier); the other side only sees the address of the server or the proxy. A collector registered at a receiver asks nobody else and learns the new version from the receiver; without registration the permanent collector asks itself. Errors stay quiet (shown under Settings → About). Switch off: the box “Ask for new versions” in the interface (health check: Settings → About, administrator; collector: start page) or `HC_UPDATE_CHECK=off`.
 
 ## Rights in Prism Central
 

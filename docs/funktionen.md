@@ -132,6 +132,7 @@ Der Collector ist ein eigener, kleiner Container für Umgebungen, die der Health
 | Funktion | Was sie leistet |
 |---|---|
 | Keine Telemetrie | Der Hersteller erhält keine Daten |
+| Update-Hinweis | Neuere Version wird angezeigt (einmal täglich öffentliche Liste, ohne Angaben zur Installation), abschaltbar in der Oberfläche (Health Check und Collector) oder mit `HC_UPDATE_CHECK=off` |
 | Verschlüsselt gespeichert | Ergebnisse, Rohdaten, NCC-Ausgaben und importierte Dateien liegen verschlüsselt vor, ein falscher Schlüssel verhindert den Start statt Daten zu beschädigen |
 | Ende-zu-Ende | Jede Lieferung ist signiert und für die Zentrale verschlüsselt, ein Proxy sieht nur Chiffretext |
 | Passwörter | Benutzer-Passwörter werden nur als Hash gespeichert, Zugangsdaten zu Prism Central verschlüsselt |
