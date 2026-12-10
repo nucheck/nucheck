@@ -115,7 +115,7 @@ docker compose -f docker-compose.collector.yml logs      # Einrichtungs-Link (�
 2. Den **Verbindungscode** des Dienstleisters einfügen. Er gilt einmal und läuft nach 7 Tagen ab.
 3. Die **Verbindung zum Prism Central** eintragen (Benutzer mit Leserechten). Die erste Lieferung startet sofort.
 
-Sicherer als der Schlüssel in `.env` ist ein Docker-Secret mit `HC_COLLECTOR_KEY_FILE`, Beispiel und Rechte der Schlüsseldatei stehen in [betrieb.md](betrieb.md), Abschnitt 3.2. Der Kunde sieht auf der Seite „Datenverarbeitung“ des Collectors, was gelesen und gesendet wird, und kann den Versand pausieren oder sich abmelden.
+Sicherer als der Schlüssel in `.env` ist ein Docker-Secret mit `HC_COLLECTOR_KEY_FILE`, Beispiel und Rechte der Schlüsseldatei stehen in [betrieb-collector.md](betrieb-collector.md), Abschnitt 3. Der Kunde sieht auf der Seite „Datenverarbeitung“ des Collectors, was gelesen und gesendet wird, und kann den Versand pausieren oder sich abmelden.
 
 ## 5. Fehlersuche
 
@@ -126,4 +126,4 @@ Sicherer als der Schlüssel in `.env` ist ein Docker-Secret mit `HC_COLLECTOR_KE
 | `HC_MASTER_KEY passt nicht zu den gespeicherten Daten` | Falscher Schlüssel für das vorhandene Volume. Der Container ändert nichts, den richtigen Schlüssel eintragen |
 | Der Browser warnt vor dem Zertifikat | Normal bei `HC_TLS=auto` (selbstsigniert). Eigenes Zertifikat (Abschnitt 3.3) oder Reverse Proxy verwenden |
 | Neustart-Schleife mit „permission denied“ bei Schlüssel- oder Zertifikatsdatei | Der Container läuft als UID 65532: `chown 65532:65532 <Datei> && chmod 400 <Datei>` |
-| „TLS handshake timeout“ bei der Registrierung des Collectors | Die MTU des Docker-Hosts ist kleiner als 1500. Abhilfe in [betrieb.md](betrieb.md), Abschnitt 3.2 |
+| „TLS handshake timeout“ bei der Registrierung des Collectors | Die MTU des Docker-Hosts ist kleiner als 1500. Abhilfe in [betrieb-collector.md](betrieb-collector.md), Abschnitt 3 |

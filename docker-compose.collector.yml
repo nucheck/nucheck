@@ -3,7 +3,7 @@
 # Einmalig (Standard): docker compose -f docker-compose.collector.yml up
 #         → im Log steht der Link mit Zugangstoken: https://<host>:8443/?token=…
 # Dauerbetrieb: HC_COLLECTOR_MODE=service und einen Schlüssel setzen (HC_COLLECTOR_KEY oder
-#         HC_COLLECTOR_KEY_FILE, erzeugen mit: openssl rand -base64 32). Siehe docs/betrieb.md, Abschnitt 3.
+#         HC_COLLECTOR_KEY_FILE, erzeugen mit: openssl rand -base64 32). Siehe docs/betrieb-collector.md, Abschnitt 3.
 # Einfacher: docker run --rm -p 8443:8443 -e HC_IMPORT_KEY='NTXHC-IMPORT1.…' ghcr.io/nucheck/nc-collector
 services:
   collector:

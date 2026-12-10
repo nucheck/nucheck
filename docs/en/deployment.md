@@ -115,7 +115,7 @@ docker compose -f docker-compose.collector.yml logs      # setup link (…/?setu
 2. Paste the **connection code** of the service provider. It is valid once and expires after 7 days.
 3. Enter the **connection to the Prism Central** (user with read permissions). The first delivery starts immediately.
 
-Safer than the key in `.env` is a Docker secret with `HC_COLLECTOR_KEY_FILE`; an example and the rights of the key file are in [betrieb.md](betrieb.md), section 3.2. On the “Data processing” page of the collector the customer sees what is read and sent, and can pause sending or sign off.
+Safer than the key in `.env` is a Docker secret with `HC_COLLECTOR_KEY_FILE`; an example and the rights of the key file are in [betrieb-collector.md](betrieb-collector.md), section 3. On the “Data processing” page of the collector the customer sees what is read and sent, and can pause sending or sign off.
 
 ## 5. Troubleshooting
 
@@ -126,4 +126,4 @@ Safer than the key in `.env` is a Docker secret with `HC_COLLECTOR_KEY_FILE`; an
 | `HC_MASTER_KEY does not match the stored data` | Wrong key for the existing volume. The container changes nothing, enter the correct key |
 | The browser warns about the certificate | Normal with `HC_TLS=auto` (self-signed). Use an own certificate (section 3.3) or a reverse proxy |
 | Restart loop with “permission denied” on a key or certificate file | The container runs as UID 65532: `chown 65532:65532 <file> && chmod 400 <file>` |
-| “TLS handshake timeout” when registering the collector | The MTU of the Docker host is smaller than 1500. Remedy in [betrieb.md](betrieb.md), section 3.2 |
+| “TLS handshake timeout” when registering the collector | The MTU of the Docker host is smaller than 1500. Remedy in [betrieb-collector.md](betrieb-collector.md), section 3 |
