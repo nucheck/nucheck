@@ -4,6 +4,15 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.11
+
+**Changed**
+- Collector in permanent mode: the collector remembers the acceptance of the terms of use. A signed-in user confirms them once per installation, and further browsers and sessions do not ask again. If the terms change, the collector asks again. In one-off mode it still asks once per browser, and `HC_ACCEPT_TERMS=true` still skips the prompt.
+- Documentation: operation is split into two documents, “Operating the health check” and “Operating the collector”. The variable tables have a new column “Applies to”.
+
+**Notes**
+- The central instance and the collectors can be updated independently of each other. You update by pulling the image again and restarting, the data stays in the volume.
+
 ## 0.1.10
 
 **New**

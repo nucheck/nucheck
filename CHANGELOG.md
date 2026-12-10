@@ -4,6 +4,15 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.11
+
+**Geändert**
+- Collector im Dauerbetrieb: Die Zustimmung zu den Nutzungsbedingungen merkt sich der Collector. Ein angemeldeter Benutzer bestätigt sie einmal je Installation, weitere Browser und Sitzungen fragen nicht erneut. Bei einer geänderten Fassung der Bedingungen fragt der Collector wieder. Im Einmal-Modus bleibt es bei einer Abfrage je Browser, `HC_ACCEPT_TERMS=true` überspringt sie weiterhin.
+- Dokumentation: Der Betrieb ist in zwei Dokumente geteilt, „Betrieb des Health Checks“ und „Betrieb des Collectors“. Die Variablentabellen haben eine neue Spalte „Gilt für“.
+
+**Hinweise**
+- Zentrale und Collectors lassen sich unabhängig voneinander aktualisieren. Aktualisiert wird mit einem neuen Abruf des Images und einem Neustart, die Daten bleiben im Volume.
+
 ## 0.1.10
 
 **Neu**
