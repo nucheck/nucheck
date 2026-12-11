@@ -153,6 +153,14 @@ checks:
       de: ["vCPU-Anzahl der betroffenen VMs reduzieren.", "VMs auf weniger ausgelastete Hosts verteilen.", "CPU-Kapazität des Clusters prüfen."]
       en: ["Reduce the vCPU count of the affected VMs.", "Distribute VMs to less loaded hosts.", "Review the cluster's CPU capacity."]
     sources: ["v4:vmm stats hypervisorCpuReadyTimePpm"]
+    chart:
+      entities: vms
+      series: series
+      unit: "%"
+      lines:
+        - { key: cpuReadyPct, label: { de: "CPU Ready", en: "CPU ready" } }
+      warn: x_max_pct
+      warn_label: { de: "Schwelle", en: "Threshold" }
     eval:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
@@ -174,6 +182,12 @@ checks:
       de: ["Arbeitsspeicher der betroffenen VMs erhöhen.", "Speicherverbrauch der Anwendungen analysieren."]
       en: ["Increase the memory of the affected VMs.", "Analyse the memory consumption of the applications."]
     sources: ["v4:vmm stats memoryUsagePpm, swap"]
+    chart:
+      entities: vms
+      series: series
+      unit: "%"
+      lines:
+        - { key: memUsagePct, label: { de: "Speicher", en: "Memory" } }
     eval:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
@@ -195,6 +209,14 @@ checks:
       de: ["vCPU-Anzahl anhand der Lastdaten reduzieren.", "Right-Sizing regelmäßig durchführen."]
       en: ["Reduce the vCPU count based on load data.", "Perform right-sizing regularly."]
     sources: ["v4:vmm stats", "v3 overprovisioned_vm_num"]
+    chart:
+      entities: vms
+      series: series
+      unit: "%"
+      lines:
+        - { key: cpuMaxPct, label: { de: "Spitze", en: "Peak" } }
+      warn: x_max_peak_pct
+      warn_label: { de: "Schwelle", en: "Threshold" }
     eval:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }

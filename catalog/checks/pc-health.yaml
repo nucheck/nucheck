@@ -80,6 +80,13 @@ checks:
       de: ["Ursache der erhöhten Last analysieren.", "Ressourcenbedarf prüfen.", "Prism Central entsprechend dimensionieren.", "Auslastung kontinuierlich überwachen."]
       en: ["Analyse the cause of the increased load.", "Review the resource demand.", "Size Prism Central accordingly.", "Monitor usage continuously."]
     sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    chart:
+      series: resources.series
+      unit: "%"
+      lines:
+        - { key: cpuPct, label: { de: "CPU", en: "CPU" } }
+      warn: warn_above
+      crit: crit_above
     eval:
       type: value
       value: "pc.resources.cpuPct"
@@ -99,6 +106,13 @@ checks:
       de: ["Speicherverbrauch analysieren.", "Ressourcen gemäß Sizing Guide anpassen.", "Wachstum der Umgebung berücksichtigen."]
       en: ["Analyse memory consumption.", "Adjust resources according to the sizing guide.", "Take environment growth into account."]
     sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    chart:
+      series: resources.series
+      unit: "%"
+      lines:
+        - { key: memPct, label: { de: "Speicher", en: "Memory" } }
+      warn: warn_above
+      crit: crit_above
     eval:
       type: value
       value: "pc.resources.memPct"
@@ -118,6 +132,13 @@ checks:
       de: ["Speicherverbrauch analysieren.", "Nicht benötigte Daten bereinigen.", "Storage-Kapazität erweitern.", "Speicherwachstum überwachen."]
       en: ["Analyse disk consumption.", "Clean up data that is not needed.", "Extend storage capacity.", "Monitor storage growth."]
     sources: ["v4:prism domain-managers stats", "v1 PCVM stats"]
+    chart:
+      series: resources.series
+      unit: "%"
+      lines:
+        - { key: diskPct, label: { de: "Platte", en: "Disk" } }
+      warn: warn_above
+      crit: crit_above
     eval:
       type: value
       value: "pc.resources.diskPct"

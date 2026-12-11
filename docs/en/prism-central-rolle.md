@@ -56,7 +56,7 @@ Some **read** queries of the Nutanix API are technically `POST` calls, for examp
 
 ## Optional: NCC run
 
-With the option “start a fresh NCC run” the tool starts a check on the cluster (takes about 10 to 30 minutes). The minimum role is **Prism Viewer**. Prism Admin and Super Admin may start NCC as well. To start the run with a separate account, store a **separate NCC user** at the environment in the Health Check. Without this option the existing NCC results are read.
+With the option “start a fresh NCC run” the tool starts a check on the cluster (takes about 10 to 30 minutes). The minimum role is **Prism Viewer**. Prism Admin and Super Admin may start NCC as well. The run uses the connection user; a separate NCC user is not needed. Without this option the existing NCC results are read.
 
 ## When something changes
 

@@ -19,6 +19,7 @@ Diese Seite beschreibt für Kunden und Datenschutzverantwortliche, was gelesen, 
 | Cluster | Name, AOS-Version, Hypervisor, Anzahl Knoten, Redundanz, Zeitzone, Update-Stand |
 | Hosts und Hardware | Hostnamen, Modell, Firmware, Status, Wartungszustand, Laufwerke, NICs |
 | Speicher | Storage-Container (Namen, Kapazität, Kompression, Deduplizierung, Verschlüsselung), Auslastung |
+| Verläufe | Tageswerte der letzten 30 Tage für CPU, Arbeitsspeicher, Speicherbelegung, Latenz, Datenreduktion und Content Cache je Cluster, für die Last der Prism-Central-VM sowie für die auffälligsten VMs (je Kennzahl bis zu 20 je Cluster). Es sind reine Zahlenreihen ohne Namen |
 | Netzwerk | Subnetze, VLANs, vSwitches, Bond-Modi |
 | VMs | **Name**, vCPU, Arbeitsspeicher, Betriebssystem laut Gast-Tools, Energiezustand, Kategorien, Schutzrichtlinie, Replikationsstatus |
 | Datensicherung | Schutzrichtlinien, Recovery Plans, Snapshots (Alter, Anzahl), Replikation |

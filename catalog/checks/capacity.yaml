@@ -16,6 +16,14 @@ checks:
       de: ["CPU-intensive Workloads identifizieren.", "Ressourcenverteilung optimieren.", "Kapazitätserweiterung prüfen.", "Langfristige Auslastungsentwicklung überwachen."]
       en: ["Identify CPU-intensive workloads.", "Optimise resource distribution.", "Evaluate a capacity extension.", "Monitor the long-term utilisation trend."]
     sources: ["v4 stats hypervisorCpuUsagePpm (30 days, average and peak)"]
+    chart:
+      series: capacity.series
+      unit: "%"
+      lines:
+        - { key: cpuAvgPct, label: { de: "Ø", en: "Avg" } }
+        - { key: cpuMaxPct, label: { de: "Spitze", en: "Peak" }, dashed: true }
+      warn: warn_above
+      crit: crit_above
     eval:
       type: status
       status: >-
@@ -42,6 +50,14 @@ checks:
       de: ["Speicherverbrauch analysieren.", "Nicht benötigte Ressourcen freigeben.", "Kapazitätserweiterung bewerten.", "Speicherentwicklung regelmäßig überwachen."]
       en: ["Analyse memory consumption.", "Release unneeded resources.", "Evaluate a capacity extension.", "Monitor memory growth regularly."]
     sources: ["v4 stats hypervisorMemoryUsagePpm (30 days, average and peak)"]
+    chart:
+      series: capacity.series
+      unit: "%"
+      lines:
+        - { key: memAvgPct, label: { de: "Ø", en: "Avg" } }
+        - { key: memMaxPct, label: { de: "Spitze", en: "Peak" }, dashed: true }
+      warn: warn_above
+      crit: crit_above
     eval:
       type: status
       status: >-
@@ -88,6 +104,11 @@ checks:
       de: ["Nicht benötigte Daten bereinigen.", "Snapshot- und Replikationsrichtlinien überprüfen.", "Kapazitätserweiterung planen.", "Speicherwachstum überwachen."]
       en: ["Clean up unneeded data.", "Review snapshot and replication policies.", "Plan a capacity extension.", "Monitor storage growth."]
     sources: ["v4 stats storage.usageBytes / capacityBytes", "v4:clustermgmt resilientCapacityWarningThresholdPercentage", "v1 clusterUsageWarning/CriticalAlertThresholdPct"]
+    chart:
+      series: capacity.series
+      unit: "%"
+      lines:
+        - { key: storageUsedPct, label: { de: "Belegt", en: "Used" } }
     eval:
       type: status
       status: >-
@@ -114,6 +135,11 @@ checks:
       de: ["Kapazitätsplanung durchführen.", "Wachstumstrends bewerten.", "Cluster-Erweiterung vorbereiten.", "Nicht genutzte Ressourcen bereinigen."]
       en: ["Perform capacity planning.", "Assess growth trends.", "Prepare a cluster expansion.", "Clean up unused resources."]
     sources: ["v4:aiops targetRunwayDays", "v4 stats (Trend)"]
+    chart:
+      series: capacity.series
+      unit: "%"
+      lines:
+        - { key: storageUsedPct, label: { de: "Belegt", en: "Used" } }
     eval:
       type: status
       status: >-
@@ -187,6 +213,14 @@ checks:
       de: ["Betroffene Workloads analysieren.", "Ursachen für hohe IOPS oder Latenzen identifizieren.", "Storage-Last gleichmäßiger verteilen.", "Hardware- und Netzwerkkomponenten prüfen."]
       en: ["Analyse the affected workloads.", "Identify the causes of high IOPS or latency.", "Distribute storage load more evenly.", "Check hardware and network components."]
     sources: ["v4 stats controllerAvgReadIoLatencyMicros, controllerAvgWriteIoLatencyMicros"]
+    chart:
+      series: capacity.series
+      unit: "ms"
+      lines:
+        - { key: latReadMs, label: { de: "Lesen", en: "Read" } }
+        - { key: latWriteMs, label: { de: "Schreiben", en: "Write" } }
+      warn: x_warn_ms
+      crit: x_crit_ms
     eval:
       type: status
       status: >-
@@ -212,6 +246,11 @@ checks:
       de: ["Nur bei Performance-Auffälligkeiten im Kontext der Workloads bewerten."]
       en: ["Assess only in the context of the workloads when performance issues occur."]
     sources: ["v1 contentCacheHitPpm"]
+    chart:
+      series: capacity.series
+      unit: "%"
+      lines:
+        - { key: contentCacheHitPct, label: { de: "Trefferquote", en: "Hit rate" } }
     eval:
       type: value
       value: "c.capacity.contentCacheHitPct"
@@ -230,6 +269,11 @@ checks:
       de: ["Bei niedriger Ratio Kompression und Erasure Coding auf den Storage-Containern prüfen."]
       en: ["With a low ratio review compression and erasure coding on the storage containers."]
     sources: ["v4 stats dataReductionOverallSavingRatio"]
+    chart:
+      series: capacity.series
+      unit: ": 1"
+      lines:
+        - { key: dataReductionRatio, label: { de: "Verhältnis", en: "Ratio" } }
     eval:
       type: value
       value: "c.capacity.dataReductionRatio"

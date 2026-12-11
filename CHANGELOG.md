@@ -4,6 +4,20 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.12
+
+**Neu**
+- Verlaufsdiagramme: Bei Prüfungen zu CPU, Arbeitsspeicher, Speicherbelegung, Latenz, Datenreduktion, Content Cache, der Last der Prism-Central-VM und einigen VM-Werten zeigt der Detailbereich auf Wunsch die Tageswerte der letzten 30 Tage als Diagramm, mit Linien für Warnung und Kritisch. Die Anzeige ist standardmäßig aus („Verlauf anzeigen“ und „Ausblenden“), der Browser merkt sich die Wahl. Bei VM-Prüfungen erscheinen bis zu fünf VMs mit den höchsten Werten. Ältere Läufe und Importe haben keine Verläufe, dort fehlt der Abschnitt.
+- Kategorien: Die Balken lassen sich umschalten zwischen „Ampel“ (Farbe nach Score) und „Verteilung“ (Anteile von kritisch, Warnung, Information und grau wie im Hauptbalken).
+- Verbindungstest: Bei Erfolg ist das Ergebnis eingeklappt und zeigt nur eine Zusammenfassung (zum Beispiel „14 von 14 APIs erreichbar“). APIs mit Problemen stehen immer sichtbar oben.
+
+**Geändert**
+- Der dedizierte NCC-User entfällt. Der NCC-Lauf nutzt immer den Verbindungs-Benutzer; dafür genügt die Rolle Prism Viewer, die Ergebnisse entsprechen denen mit Super Admin. Bereits hinterlegte NCC-Benutzer werden beim Update samt Passwort gelöscht, danach läuft NCC mit dem Verbindungs-Benutzer.
+- Die Sammlung legt für die Verläufe zusätzlich Tagesreihen ab (je Cluster etwa 4 KB, dazu bis zu 20 VMs je Kennzahl und Cluster). Der Collector liefert sie mit.
+
+**Hinweise**
+- Für den Verlauf von Datenreduktion zeigen manche Umgebungen nur den aktuellen Wert; dort erscheint kein Diagramm.
+
 ## 0.1.11
 
 **Geändert**
