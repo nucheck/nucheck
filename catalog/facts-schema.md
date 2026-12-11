@@ -132,6 +132,7 @@ capacity:
   usageWarnPct, usageCritPct          # Cluster-Alert-Schwellen
   runwayDays                          # aiops oder Trend
   cpuAvgPct, cpuPeakPct, memAvgPct, memPeakPct      # 30 Tage
+  series: { days: ["YYYY-MM-DD"], cpuAvgPct, cpuMaxPct, memAvgPct, memMaxPct, latReadMs, latWriteMs, storageUsedPct, dataReductionRatio, contentCacheHitPct: [Zahl|null] }   # Tageswerte (30 Tage), gleiche Länge wie days; nur für die optionalen Diagramme
   vcpuToThreadRatio
   memHeadroomAfterLargestNodeBytes    # vom Collector berechnet (N+1)
   latencyReadMs, latencyWriteMs       # Ø 7 Tage
@@ -146,7 +147,8 @@ vms: [{ id, name, categoryIds: [str], policyId, powerState: "ON"|"OFF", vcpus, m
         replicationStatus: "SYNCED"|"OUT_OF_SYNC"|… (nur synchron replizierte VMs, v3), policyCompliance: "COMPLIANT"|… (v3),
         affinityViolation: bool,
         liveMigratable: bool, cpuPassthrough: bool, vcpuHardPinning: bool, memoryOvercommit: bool,
-        lastBoot, updateTime, cpuReadyPct, cpuPeakPct, memUsagePct, swapActivity: bool, swapDays, oldestSnapshot }]
+        lastBoot, updateTime, cpuReadyPct, cpuPeakPct, memUsagePct, swapActivity: bool, swapDays, oldestSnapshot,
+        series: { days, cpuReadyPct, memUsagePct, cpuAvgPct, cpuMaxPct } (nur bei den auffälligsten VMs je Cluster: je Kennzahl bis zu 20) }]
 volumeGroups: [{ name, attached: bool, chap: bool, external: bool, internal: bool }]   # internal = usageType INTERNAL (von Nutanix oder Integrationen angelegt, z. B. Kubernetes-CSI)
 images: [{ name, sizeBytes, inUse: bool }]
 
@@ -176,7 +178,7 @@ products: [{ name, enabled: bool }]
 registrations: [{ cluster, connected: bool }]
 backup: { targets: [{ name, paused: bool, lastSync }] }
 network: { dnsServers, ntpServers }, smtp, proxy, alertEmail      # wie Cluster
-resources: { cpuPct, memPct, diskPct }
+resources: { cpuPct, memPct, diskPct, series: { days, cpuPct, memPct, diskPct } }   # series: Tageswerte (30 Tage, je Tag der höchste Wert der PC-VMs), nur für die optionalen Diagramme
 security: { certificate, systemPasswords, stig, cves, securityProfile, approvalPolicies: int }   # wie Cluster
 iam:
   users:       [{ username, type: "LOCAL"|"LDAP"|"SAML", status, lastLogin, forceResetPassword: bool, createdAt }]

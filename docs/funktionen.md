@@ -57,6 +57,8 @@ Der Prüfkatalog enthält 207 Prüfungen in 21 Kategorien, alle zweisprachig. Ei
 | Score | Ein Wert von 0 bis 100, gewichtet nach Kritikalität (niedrig 1, mittel 2, hoch 3, kritisch 5), dazu ein Score je Kategorie |
 | Nur Gast-VMs | VM-Prüfungen zählen nur Gast-VMs, nicht die Prism-Central-VM, Dateiserver- und Agent-VMs. Die Werte nennen, was gezählt wurde (zum Beispiel „3 kritisch von 10 offenen Alerts“). Ein manuell zu prüfender Check kann einen Hinweis tragen, ohne den Status zu setzen |
 | Detailbereich | Ist-Wert, Begründung, betroffene Objekte, Empfehlung und die API-Aufrufe, auf denen das Ergebnis beruht |
+| Verlaufsdiagramm | Bei Prüfungen zu CPU, Arbeitsspeicher, Speicherbelegung, Latenz, Datenreduktion, Content Cache, der Last der Prism-Central-VM und einigen VM-Werten zeigt der Detailbereich auf Wunsch die Tageswerte der letzten 30 Tage als Diagramm, mit Schwellenlinien. Die Anzeige ist standardmäßig aus und lässt sich jederzeit ein- und ausblenden |
+| Kategorien-Darstellung | Die Balken der Kategorien zeigen entweder eine Ampel nach dem Score oder wie der Hauptbalken die Verteilung der Status |
 | Manuell bewerten | Der Status lässt sich selbst setzen und mit einer Notiz begründen |
 | Abweichung akzeptieren | Mit Pflicht-Begründung, optional mit Ablaufdatum, wählbar für Umgebung, Cluster oder Organisation (im Systemhaus-Modus Kunde). Die Prüfung zählt danach nicht mehr im Score |
 | Prüfung deaktivieren | Eine Prüfung lässt sich für einen Geltungsbereich abschalten. Alle Überschreibungen sind im Katalog sichtbar und dort löschbar |

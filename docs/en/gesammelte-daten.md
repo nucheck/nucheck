@@ -19,6 +19,7 @@ Through the API of Prism Central (v4, v3, v2 and v1 via the proxy) these areas a
 | Clusters | Name, AOS version, hypervisor, number of nodes, redundancy, time zone, update state |
 | Hosts and hardware | Host names, model, firmware, state, maintenance state, drives, NICs |
 | Storage | Storage containers (names, capacity, compression, deduplication, encryption), utilisation |
+| Trends | Daily values of the last 30 days for CPU, memory, storage usage, latency, data reduction and content cache per cluster, for the load of the Prism Central VM and for the most conspicuous VMs (up to 20 per metric and cluster). Plain number series without names |
 | Network | Subnets, VLANs, vSwitches, bond modes |
 | VMs | **Name**, vCPU, memory, operating system as reported by guest tools, power state, categories, protection policy, replication state |
 | Data protection | Protection policies, recovery plans, snapshots (age, count), replication |

@@ -2,7 +2,7 @@
 # Kategorien in Report-Reihenfolge. Checks liegen in checks/<kategorie>.yaml.
 # Fakten-Struktur: facts-schema.md · Hilfsfunktionen: helpers.js
 
-version: "2026.11.28"
+version: "2026.12.11"
 
 categories:
   # --- Cluster

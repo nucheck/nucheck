@@ -56,7 +56,7 @@ Einige **lesende** Abfragen der Nutanix-API sind technisch `POST`-Aufrufe, zum B
 
 ## Optional: NCC-Lauf
 
-Mit der Option „frischen NCC-Lauf starten“ stößt das Tool eine Prüfung auf dem Cluster an (dauert etwa 10 bis 30 Minuten). Dafür genügt als Mindestrolle **Prism Viewer**. Prism Admin und Super Admin dürfen NCC ebenfalls starten. Wer den Lauf mit einem eigenen Konto starten will, hinterlegt im Health Check einen **eigenen NCC-Benutzer** an der Umgebung. Ohne diese Option werden die vorhandenen NCC-Ergebnisse gelesen.
+Mit der Option „frischen NCC-Lauf starten“ stößt das Tool eine Prüfung auf dem Cluster an (dauert etwa 10 bis 30 Minuten). Dafür genügt als Mindestrolle **Prism Viewer**. Prism Admin und Super Admin dürfen NCC ebenfalls starten. Der Lauf nutzt den Verbindungs-Benutzer, ein eigener NCC-Benutzer ist nicht nötig. Ohne diese Option werden die vorhandenen NCC-Ergebnisse gelesen.
 
 ## Wenn sich etwas ändert
 

@@ -4,6 +4,20 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.12
+
+**New**
+- History charts: for checks on CPU, memory, storage usage, latency, data reduction, content cache, the load of the Prism Central VM and some VM values, the details can show the daily values of the last 30 days as a chart, with lines for warning and critical. The chart is off by default (“Show history” and “Hide”), and the browser remembers the choice. For VM checks up to five VMs with the highest values appear. Runs from older versions and imports have no history, the section is missing there.
+- Categories: the bars can be switched between “Traffic light” (colour by score) and “Distribution” (shares of critical, warning, information and grey like the main bar).
+- Connection test: on success the result is collapsed and shows only a summary (for example “14 of 14 APIs reachable”). APIs with problems always stay visible at the top.
+
+**Changed**
+- The dedicated NCC user is gone. The NCC run always uses the connection user; the role Prism Viewer is enough, and the results match those with Super Admin. NCC users stored so far are deleted, including their passwords, when updating; NCC then runs as the connection user.
+- The collection stores additional daily series for the charts (about 4 KB per cluster, plus up to 20 VMs per metric and cluster). The collector delivers them as well.
+
+**Notes**
+- Some environments show only the current value for data reduction; no chart appears there.
+
 ## 0.1.11
 
 **Changed**

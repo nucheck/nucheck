@@ -57,6 +57,8 @@ The check catalog contains 207 checks in 21 categories, all bilingual. A check o
 | Score | A value from 0 to 100, weighted by severity (low 1, medium 2, high 3, critical 5), plus a score per category |
 | Guest VMs only | VM checks count only guest VMs, not the Prism Central VM, file server and agent VMs. Values say what was counted (for example “3 critical of 10 open alerts”). A check that needs manual review can carry a hint without setting the status |
 | Details | Actual value, reason, affected objects, recommendation and the API calls the result is based on |
+| History chart | For checks on CPU, memory, storage usage, latency, data reduction, content cache, the load of the Prism Central VM and some VM values the details can show the daily values of the last 30 days as a chart, with threshold lines. The chart is off by default and can be shown or hidden at any time |
+| Category display | The category bars show either a traffic light based on the score or, like the main bar, the distribution of the statuses |
 | Assess manually | You can set the status yourself and justify it with a note |
 | Accept a deviation | With a required reason, optionally with an expiry date, selectable for environment, cluster or organisation (customer in service-provider mode). The check then no longer counts in the score |
 | Disable a check | A check can be switched off for a scope. All overrides are visible in the catalog and can be deleted there |

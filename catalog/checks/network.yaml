@@ -7,6 +7,9 @@
 #   status   → Ausdruck liefert "ok"|"warn"|"crit"|"info"|"na" oder {status, value, reason}
 #   manual   → wird im Review bewertet (optional mit eval.status als Hinweis: Wert und betroffene Objekte werden gezeigt, der Status bleibt offen)
 # Eigene Parameter für Ausdrücke: x_<name>, im Ausdruck als p.x_<name>.
+# chart (optional): Verlaufsdiagramm im Detailbereich. series = Pfad zum Fakt {days, <key>: [...]} unter dem Cluster
+#   (mit entities: vms = Pfad unter jedem Eintrag der Liste), lines = [{key, label, dashed}], unit, warn/crit = Namen von
+#   Parametern, die als Linie gezeichnet werden, warn_label = Bezeichnung der warn-Linie.
 
 category: network
 checks:
