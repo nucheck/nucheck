@@ -79,6 +79,8 @@ checks:
     sources: ["v4:security system-user-passwords"]
     eval:
       type: entities
+      key: "x.user"
+      exclude_param: x_exclude
       source: "pc.security.systemPasswords.filter(function(x){ return x.expiresAt; })"
       match: "daysUntil(x.expiresAt) < p.x_warn_days"
       display: "(function(){ var l = pc.security.systemPasswords.filter(function(x){ return x.expiresAt; }); var n = l.filter(function(x){ return daysUntil(x.expiresAt) < p.x_warn_days; }).length; var d = l.map(function(x){ return x.user + ': ' + (daysUntil(x.expiresAt) < 0 ? tr('abgelaufen', 'expired') : tr('noch ', '') + daysUntil(x.expiresAt) + tr(' Tage', ' days left')); }).join(', '); return n ? n + tr(' von ', ' of ') + l.length + (d ? ' (' + d + ')' : '') : tr('kein Passwort läuft in ', 'no password expires within ') + p.x_warn_days + tr(' Tagen ab', ' days') + (d ? ' (' + d + ')' : ''); })()"
@@ -165,6 +167,8 @@ checks:
     sources: ["v4:iam users"]
     eval:
       type: entities
+      key: "x.username"
+      exclude_param: x_exclude
       source: "pc.iam.users.filter(function(u){ return String(u.status).toUpperCase() === 'ACTIVE' && u.type !== 'SERVICE_ACCOUNT'; })"
       match: "!x.lastLogin || daysSince(x.lastLogin) > p.x_max_days"
       display: "(function(){ var act = pc.iam.users.filter(function(u){ return String(u.status).toUpperCase() === 'ACTIVE'; }); var l = act.filter(function(u){ return u.type !== 'SERVICE_ACCOUNT'; }); var n = l.filter(function(x){ return !x.lastLogin || daysSince(x.lastLogin) > p.x_max_days; }).length, sv = act.length - l.length; return n + tr(' von ', ' of ') + l.length + tr(' aktiven Konten', ' active accounts') + (sv ? tr(' (ohne ', ' (without ') + sv + tr(' Service-Konten)', ' service accounts)') : ''); })()"
@@ -186,6 +190,8 @@ checks:
     sources: ["v4:iam users forceResetPassword"]
     eval:
       type: entities
+      key: "x.username"
+      exclude_param: x_exclude
       source: "pc.iam.users.filter(function(u){ return u.type === 'LOCAL'; })"
       match: "x.forceResetPassword === true"
       label: "x.username"
@@ -206,6 +212,8 @@ checks:
     sources: ["v4:iam api-keys"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "pc.iam.apiKeys"
       match: "!x.expiresAt || daysSince(x.expiresAt) > 0 || (x.lastUsed ? daysSince(x.lastUsed) > p.x_max_unused_days : false)"
       label: "x.name + ' (' + x.user + ': ' + (!x.expiresAt ? tr('ohne Ablauf', 'no expiry') : (daysSince(x.expiresAt) > 0 ? tr('abgelaufen', 'expired') : tr('ungenutzt', 'unused'))) + ')'"
@@ -226,6 +234,8 @@ checks:
     sources: ["v4:iam authorization-policies"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "pc.iam.policies"
       match: "x.isSuperAdmin === true && !x.systemDefined"
       label: "x.name + ' (' + (x.principals.length ? join(x.principals, 5) : tr('keine Principals', 'no principals')) + ')'"
@@ -294,6 +304,8 @@ checks:
     sources: ["v4:microseg network-security-policies"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "pc.flow.policies.filter(function(x){ return x.state === 'MONITOR' && x.lastUpdate; })"
       match: "daysSince(x.lastUpdate) > p.x_max_days"
       display: "(function(){ var mon = pc.flow.policies.filter(function(x){ return x.state === 'MONITOR'; }); var dated = mon.filter(function(x){ return x.lastUpdate; }); var n = dated.filter(function(x){ return daysSince(x.lastUpdate) > p.x_max_days; }).length, nd = mon.length - dated.length; return n + tr(' von ', ' of ') + mon.length + (nd ? ' (' + nd + tr(' ohne Änderungsdatum', ' without change date') + ')' : ''); })()"
@@ -314,6 +326,8 @@ checks:
     sources: ["v4:microseg network-security-policies"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "pc.flow.policies"
       match: "x.allowAll === true"
       label: "x.name + ' (' + x.state + ')'"
@@ -333,6 +347,8 @@ checks:
     sources: ["v4:microseg network-security-policies isHitlogEnabled"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "pc.flow.policies.filter(function(x){ return x.state === 'ENFORCE' && !/^Quarantine .* Policy$/i.test(String(x.name)); })"
       match: "x.hitLog === false"
       label: "x.name"

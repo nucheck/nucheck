@@ -22,17 +22,18 @@ Diese Seite beschreibt für Kunden und Datenschutzverantwortliche, was gelesen, 
 | Verläufe | Tageswerte der letzten 30 Tage für CPU, Arbeitsspeicher, Speicherbelegung, Latenz, Datenreduktion und Content Cache je Cluster, für die Last der Prism-Central-VM sowie für die auffälligsten VMs (je Kennzahl bis zu 20 je Cluster). Es sind reine Zahlenreihen ohne Namen |
 | Netzwerk | Subnetze, VLANs, vSwitches, Bond-Modi |
 | VMs | **Name**, vCPU, Arbeitsspeicher, Betriebssystem laut Gast-Tools, Energiezustand, Kategorien, Schutzrichtlinie, Replikationsstatus |
-| Datensicherung | Schutzrichtlinien, Recovery Plans, Snapshots (Alter, Anzahl), Replikation |
+| Datensicherung | Schutzrichtlinien, Recovery Plans, Snapshots (Alter, Anzahl), Replikation, Zeitpunkt und Anzahl der Recovery Points einer Backup-Software je VM |
 | Sicherheit und Betrieb | Benutzerverwaltung (siehe unten), Verzeichnisdienste (Name, URL, LDAPS ja/nein), SNMP (aktiv, v3, Anzahl Benutzer), SMTP-Status, Pulse, SSH-Schlüssel (**Anzahl**, nicht die Schlüssel), Härtungs-Einstellungen (SCMA), Zertifikate (Ablauf) |
 | Lizenz und Lebenszyklus | Lizenzstand, Produktversionen, Ablaufdaten, LCM-Einstellungen je Cluster (automatisches Inventory mit Uhrzeit, automatisches NCC-Update, Quelle der Updates), hochgeladene Update-Bundles (Name, Typ, Größe, Datum) |
 | Betriebsereignisse | Aufgaben (Tasks) der letzten Zeit, Einstellungen für Alarm-E-Mails, Ergebnisse von NCC-Prüfungen |
+| Nutanix Files (nur mit Modul Files und Platz in der Lizenz) | File Server (Name, Version, Größe, FSVMs mit CPU- und Speicherlast, Update-Stand), Freigaben (**Name**, Protokoll, Limit, Belegung, Dateianzahl, Snapshots, Eigenschaften wie Verschlüsselung, WORM, Squash), Quotas (Art und Limit, ohne Namen), Verzeichnisdienst (Domäne, Domain Controller), DNS-Einträge, Replikation, Antivirus, Alarme. Namen von Benutzern, Gruppen und Dienstkonten werden nicht übernommen |
 
 ## Personenbezogene Daten
 
 Der Health Check zielt auf Technik, einzelne Felder können aber Personenbezug haben:
 
 - **Benutzerkonten** in Prism Central: Benutzername, Typ (lokal, LDAP, SAML), Status, letzte Anmeldung, Anlagedatum. Keine Passwörter.
-- **Namen** von VMs, Hosts, Clustern, Subnetzen und Kategorien. Sie sind frei vergeben und können zum Beispiel Personen- oder Kundennamen enthalten.
+- **Namen** von VMs, Hosts, Clustern, Subnetzen, Kategorien, File Servern und Freigaben. Sie sind frei vergeben und können zum Beispiel Personen- oder Kundennamen enthalten.
 - **Adressen** (IP, Hostnamen) von Prism Central, Hosts und Diensten.
 - **E-Mail-Adressen** in Alarm-Einstellungen können in den Rohdaten stehen.
 

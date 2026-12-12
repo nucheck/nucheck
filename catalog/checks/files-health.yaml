@@ -1,0 +1,221 @@
+# Nutanix Files: Zustand und Betrieb (Scope files, je File Server). Modul files: nur mit Lizenz und Platz.
+# Variable f = File Server, c = Cluster, auf dem er läuft (kann null sein). Eval-Typen siehe network.yaml.
+# Fakten: facts-schema.md, Abschnitt „FileServer“.
+
+category: files-health
+module: files
+checks:
+  - id: files.health.alerts
+    scope: files
+    severity: high
+    title: { de: "Offene Alarme des File Servers", en: "Open alerts of the file server" }
+    expected: { de: "Keine offenen Alarme", en: "No open alerts" }
+    description:
+      de: "Für den File Server sind Alarme offen. Alarme des File Servers betreffen unter anderem DNS, Verzeichnisdienst, Freigaben, Kapazität und Dienste der FSVMs und weisen auf Störungen im Betrieb hin."
+      en: "Alerts are open for the file server. They concern DNS, the directory service, shares, capacity and the services of the FSVMs, among others, and point to operational problems."
+    recommendation:
+      de: ["Alarme im Prism Central öffnen, die genannte Knowledge-Base-Anleitung befolgen und die Ursache beheben.", "Behobene Alarme bestätigen und auflösen."]
+      en: ["Open the alerts in Prism Central, follow the Knowledge Base article named and fix the cause.", "Acknowledge and resolve alerts that are fixed."]
+    sources: ["v4 monitoring serviceability/alerts (sourceEntity.type file_server)"]
+    eval:
+      type: entities
+      summary: { de: "{n} offene Alarme", en: "{n} open alerts" }
+      source: "f.alerts"
+      match: "true"
+      crit_match: "x.severity === 'CRITICAL'"
+      label: "x.title + (x.severity ? ' (' + x.severity + ')' : '')"
+    params: { on_match: warn }
+
+  - id: files.health.fsvm-power
+    scope: files
+    severity: critical
+    title: { de: "FSVMs eingeschaltet", en: "FSVMs powered on" }
+    expected: { de: "Alle FSVMs sind eingeschaltet", en: "All FSVMs are powered on" }
+    description:
+      de: "Mindestens eine File-Server-VM (FSVM) ist ausgeschaltet. Die Freigaben, die sie bedient, sind nicht erreichbar oder laufen ohne Ausfallsicherheit."
+      en: "At least one file server VM (FSVM) is powered off. The shares it serves are unreachable or run without redundancy."
+    recommendation:
+      de: ["Die FSVM einschalten und prüfen, warum sie ausgeschaltet wurde.", "FSVMs nie von Hand ausschalten, Wartung über Files und LCM durchführen."]
+      en: ["Power on the FSVM and find out why it was powered off.", "Never power off FSVMs by hand, do maintenance through Files and LCM."]
+    sources: ["v4 vmm ahv/config/vms", "v4.0.a6 files file-servers (vms)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} FSVMs eingeschaltet", en: "{ok} of {total} FSVMs powered on" }
+      source: "(f.fsvms && f.fsvms.some(function(x){ return x.powerState; })) ? f.fsvms : null"
+      match: "x.powerState === 'OFF'"
+      label: "x.name"
+      missing_reason: { de: "Zustand der FSVMs nicht lesbar (Namespace vmm oder Files-Basisdaten fehlen)", en: "FSVM state not readable (vmm namespace or Files base data missing)" }
+    params: { on_match: crit }
+
+  - id: files.health.fsvm-count
+    scope: files
+    severity: medium
+    title: { de: "Anzahl der FSVMs", en: "Number of FSVMs" }
+    expected: { de: "Mindestens 3 FSVMs (Ausfallsicherheit)", en: "At least 3 FSVMs (redundancy)" }
+    description:
+      de: "Der File Server hat weniger als drei FSVMs. Mit einer oder zwei FSVMs fehlt die Ausfallsicherheit beim Ausfall oder bei der Wartung einer FSVM. Für Testumgebungen ist das üblich."
+      en: "The file server has fewer than three FSVMs. With one or two FSVMs there is no redundancy when an FSVM fails or is serviced. That is common in test environments."
+    recommendation:
+      de: ["Für Produktion mindestens drei FSVMs einplanen (Scale-out über Files).", "Bei bewusst kleinen Umgebungen die Entscheidung dokumentieren."]
+      en: ["Plan at least three FSVMs for production (scale out through Files).", "Document the decision for deliberately small environments."]
+    sources: ["v4.0.a6 files file-servers (nvmsCount, vms)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var n = f.fsvms ? f.fsvms.length : (f.config && f.config.fsvmCount !== undefined ? f.config.fsvmCount : null);
+          if (n === null) return { status: 'unknown', reason: tr('Anzahl der FSVMs nicht lesbar', 'number of FSVMs not readable') };
+          return { status: n >= p.x_min ? 'ok' : 'info', value: n };
+        })()
+    params: { x_min: 3 }
+
+  - id: files.health.fsvm-resources
+    scope: files
+    severity: medium
+    title: { de: "Ressourcen der FSVMs", en: "FSVM resources" }
+    expected: { de: "Mindestens 4 vCPU und 12 GiB Arbeitsspeicher je FSVM", en: "At least 4 vCPU and 12 GiB memory per FSVM" }
+    description:
+      de: "Mindestens eine FSVM hat weniger Ressourcen als das empfohlene Minimum. Zu kleine FSVMs bremsen Zugriffe und Hintergrundarbeiten (Snapshots, Virenscan, Replikation)."
+      en: "At least one FSVM has fewer resources than the recommended minimum. FSVMs that are too small slow down access and background work (snapshots, virus scan, replication)."
+    recommendation:
+      de: ["vCPU und Arbeitsspeicher der FSVMs über Files erhöhen (Scale-up).", "Größe nach Anzahl der Benutzer und Verbindungen wählen."]
+      en: ["Increase vCPU and memory of the FSVMs through Files (scale up).", "Size by the number of users and connections."]
+    sources: ["v4.0.a6 files file-servers (vms)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} FSVMs mit ausreichend Ressourcen", en: "{ok} of {total} FSVMs with sufficient resources" }
+      source: "(f.fsvms && f.fsvms.some(function(x){ return x.vcpus || x.memoryBytes; })) ? f.fsvms : null"
+      match: "(x.vcpus && x.vcpus < p.x_min_vcpus) || (x.memoryBytes && x.memoryBytes < p.x_min_gib * 1073741824)"
+      label: "x.name + ' (' + (x.vcpus || '?') + ' vCPU, ' + (x.memoryBytes ? Math.round(x.memoryBytes / 1073741824) : '?') + ' GiB)'"
+      missing_reason: { de: "Ressourcen der FSVMs nicht lesbar (interne Files-API nicht verfügbar)", en: "FSVM resources not readable (internal Files API not available)" }
+    params: { on_match: warn, x_min_vcpus: 4, x_min_gib: 12 }
+
+  - id: files.health.fsvm-load
+    scope: files
+    severity: medium
+    title: { de: "Last der FSVMs", en: "FSVM load" }
+    expected: { de: "CPU und Arbeitsspeicher der FSVMs unter 80 %", en: "FSVM CPU and memory below 80 %" }
+    description:
+      de: "Mindestens eine FSVM ist im Mittel der letzten zwei Stunden stark ausgelastet (CPU oder Arbeitsspeicher). Das führt zu längeren Antwortzeiten für alle Benutzer des File Servers."
+      en: "At least one FSVM was heavily loaded on average over the last two hours (CPU or memory). This leads to longer response times for all users of the file server."
+    recommendation:
+      de: ["Ressourcen der FSVMs erhöhen (vCPU, Arbeitsspeicher) oder FSVMs hinzufügen (Scale-out).", "Verursachende Lasten prüfen (Virenscan, Replikation, Backup)."]
+      en: ["Increase the resources of the FSVMs (vCPU, memory) or add FSVMs (scale out).", "Check the loads that cause it (virus scan, replication, backup)."]
+    sources: ["v4 vmm ahv/stats/vms (hypervisorCpuUsagePpm, memoryUsagePpm)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} FSVMs unter der Lastgrenze", en: "{ok} of {total} FSVMs below the load limit" }
+      source: "(f.fsvms && f.fsvms.some(function(x){ return x.cpuPct !== undefined || x.memPct !== undefined; })) ? f.fsvms : null"
+      match: "Math.max(x.cpuPct || 0, x.memPct || 0) >= p.x_warn_pct"
+      crit_match: "Math.max(x.cpuPct || 0, x.memPct || 0) >= p.x_crit_pct"
+      label: "x.name + ' (CPU ' + (x.cpuPct !== undefined ? x.cpuPct : '?') + ' %, ' + tr('Speicher ', 'memory ') + (x.memPct !== undefined ? x.memPct : '?') + ' %)'"
+      missing_reason: { de: "Last der FSVMs nicht lesbar (VM-Statistik nicht verfügbar)", en: "FSVM load not readable (VM statistics not available)" }
+    params: { on_match: warn, x_warn_pct: 80, x_crit_pct: 90 }
+
+  - id: files.health.version
+    scope: files
+    severity: medium
+    title: { de: "Files-Version und Updates", en: "Files version and updates" }
+    expected: { de: "Kein Files-Update verfügbar", en: "No Files update available" }
+    description:
+      de: "Für den File Server ist ein neueres Files-Release über LCM verfügbar. Neue Releases enthalten Korrekturen für Fehler und Sicherheitslücken."
+      en: "A newer Files release is available through LCM for the file server. New releases contain fixes for bugs and security vulnerabilities."
+    recommendation:
+      de: ["Update über LCM planen: Kompatibilität mit AOS und Prism Central prüfen, Release Notes lesen.", "Updates in einem Wartungsfenster durchführen."]
+      en: ["Plan the update through LCM: check compatibility with AOS and Prism Central, read the release notes.", "Run updates in a maintenance window."]
+    sources: ["v4 lifecycle resources/entities (Core Cluster / File Server, deviceId = Name)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!f.lcm) return { status: 'unknown', reason: tr('LCM-Daten des File Servers nicht verfügbar', 'LCM data of the file server not available') };
+          if (f.lcm.updateAvailable) return { status: 'warn', value: (f.lcm.version || f.version) + ' → ' + f.lcm.available };
+          return { status: 'ok', value: f.lcm.version || f.version };
+        })()
+
+  - id: files.health.version-supported
+    scope: files
+    severity: high
+    title: { de: "Files-Wartungs- und Support-Ende (EOM/EOSL)", en: "Files end of maintenance / support life (EOM/EOSL)" }
+    expected: { de: "Version mit aktiver Wartung (EOM nicht erreicht)", en: "Version with active maintenance (EOM not reached)" }
+    description:
+      de: "Für die installierte Files-Version läuft die Wartung (Patches) oder der Herstellersupport bald aus oder ist bereits beendet. Fehlerbehebungen und Sicherheitsupdates stehen dann nicht mehr zur Verfügung. Grundlage ist die EOL-Liste für Files aus dem Nutanix-Support-Portal."
+      en: "Maintenance (patches) or vendor support for the installed Files version ends soon or has already ended. Bug fixes and security updates are then no longer available. Based on the Files EOL list from the Nutanix support portal."
+    recommendation:
+      de: ["Upgrade auf eine unterstützte Files-Version über LCM planen (Kompatibilität mit AOS und Prism Central prüfen).", "Innerhalb der Release-Linie auf die neueste Version aktualisieren.", "Supportlaufzeiten überwachen."]
+      en: ["Plan an upgrade to a supported Files version through LCM (check compatibility with AOS and Prism Central).", "Update to the latest version within the release line.", "Monitor support lifetimes."]
+    references: ["https://portal.nutanix.com/page/documents/eol/list?type=files"]
+    sources: ["Nutanix portal EOL list: Files", "v4.0.a6 files file-servers (version)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!f.version) return { status: 'unknown', reason: tr('Files-Version unbekannt', 'Files version unknown') };
+          if (!lcLoaded('files')) return { status: 'unknown', reason: tr('EOL-Liste Files nicht geladen (Einstellungen → Referenzdaten)', 'EOL list for Files not loaded (Settings → Reference data)') };
+          var e = lcRelease('files', f.version);
+          if (!e) return { status: 'unknown', reason: f.version + tr(' nicht in der EOL-Liste', ' not in the EOL list') };
+          var r = lcRate(e);
+          var latest = (e.latest && verCmp(f.version, e.latest) < 0) ? tr('; neueste Version der Linie: ', '; latest version of the line: ') + e.latest : '';
+          return { status: r.status, value: f.version + ': ' + r.text + latest };
+        })()
+
+  - id: files.health.dns
+    scope: files
+    severity: medium
+    title: { de: "DNS-Einträge des File Servers", en: "DNS records of the file server" }
+    expected: { de: "Alle DNS-Einträge verifiziert", en: "All DNS records verified" }
+    description:
+      de: "Mindestens ein DNS-Eintrag des File Servers (FSVMs, File Server) ist nicht verifiziert. Clients finden den File Server dann nicht oder nicht stabil, und die Domänenanbindung kann leiden. Die Verifizierung führt Files selbst durch (Abgleich der Einträge gegen den DNS-Server); der Check übernimmt dieses Ergebnis und fragt den DNS-Server nicht selbst ab."
+      en: "At least one DNS record of the file server (FSVMs, file server) is not verified. Clients then cannot find the file server or not reliably, and the domain join can suffer. Files itself performs the verification (comparing the records against the DNS server); the check takes over that result and does not query the DNS server itself."
+    recommendation:
+      de: ["Die DNS-Einträge in Files aktualisieren (Update DNS Entries) und prüfen, ob der DNS-Server dynamische Updates erlaubt.", "Einträge bei Bedarf von Hand anlegen."]
+      en: ["Update the DNS entries in Files (Update DNS Entries) and check that the DNS server allows dynamic updates.", "Create the entries by hand if needed."]
+    sources: ["v4 files file-servers/{id}/dns-records"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} DNS-Einträgen verifiziert", en: "{ok} of {total} DNS records verified" }
+      source: "f.dns"
+      match: "x.isVerified === false"
+      label: "x.fqdn || x.ptr"
+    params: { on_match: warn }
+
+  - id: files.health.pc-managed
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Verwaltung durch Prism Central", en: "Managed by Prism Central" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob der File Server von Prism Central oder noch von Prism Element aus verwaltet wird. Verwaltung, Updates und Auswertung in Prism Central sind nur bei Verwaltung durch Prism Central vollständig möglich; bei Verwaltung über Prism Element kann auch die Datenerhebung eingeschränkt sein. Der Check ist nur ein Hinweis und fließt nicht in die Bewertung ein."
+      en: "Shows whether the file server is managed from Prism Central or still from Prism Element. Management, updates and evaluation in Prism Central are only fully possible when Prism Central manages the file server; with Prism Element management, data collection can be limited as well. The check is only a hint and does not affect the score."
+    recommendation:
+      de: ["File Server, die noch über Prism Element verwaltet werden, in Prism Central übernehmen (Files-Verwaltung im Prism Central)."]
+      en: ["Take over file servers that are still managed through Prism Element in Prism Central (Files management in Prism Central)."]
+    sources: ["groups file_server_service (is_pc_managed)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (f.isPcManaged === undefined || f.isPcManaged === null) return { status: 'unknown', reason: tr('Verwaltungsart nicht lesbar', 'management type not readable') };
+          return f.isPcManaged ? { status: 'ok', value: tr('von Prism Central verwaltet', 'managed by Prism Central') } : { status: 'info', value: tr('von Prism Element verwaltet (nicht von Prism Central)', 'managed by Prism Element (not by Prism Central)') };
+        })()
+
+  - id: files.health.partner-servers
+    scope: files
+    severity: medium
+    title: { de: "Partner-Server erreichbar", en: "Partner servers reachable" }
+    expected: { de: "Alle Partner-Server erreichbar", en: "All partner servers reachable" }
+    description:
+      de: "Ein Partner-Server des File Servers (zum Beispiel Backup oder Benachrichtigung) ist nicht erreichbar. Die zugehörige Funktion arbeitet dann nicht. Interne Dienste des File Servers (lokale Adresse) werden nicht bewertet."
+      en: "A partner server of the file server (for example backup or notification) is not reachable. The function that depends on it does not work. Internal services of the file server (local address) are not evaluated."
+    recommendation:
+      de: ["Erreichbarkeit, Port und Zugangsdaten des Partner-Servers prüfen und die Verbindung in Files testen."]
+      en: ["Check reachability, port and credentials of the partner server and test the connection in Files."]
+    sources: ["v4 files file-servers/{id}/partner-servers"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} Partner-Servern erreichbar", en: "{ok} of {total} partner servers reachable" }
+      source: "f.partners ? f.partners.filter(function(x){ return x.address !== '127.0.0.1'; }) : null"
+      match: "x.connectionStatus === 'NOT_REACHABLE'"
+      label: "x.name + (x.address ? ' (' + x.address + ')' : '')"
+    params: { on_match: warn }

@@ -9,19 +9,21 @@ checks:
     title: { de: "VMs ohne jeden Schutz", en: "VMs without any protection" }
     expected: { de: "Jede produktive VM hat mindestens eine Schutzschicht (Snapshot, Replikation oder Backup)", en: "Every production VM has at least one protection layer (snapshot, replication or backup)" }
     description:
-      de: "Ein relevanter Anteil der VMs ist weder über eine Protection Policy (Kategorie oder direkte Zuordnung) noch über einen Protection Domain geschützt. Bei Datenverlust oder Ausfall ist keine Wiederherstellung über Nutanix-Mittel möglich. Ist beim Kunden eine Backup-Software hinterlegt, wird der Befund nur als Information ausgewiesen."
-      en: "A significant share of VMs is protected by neither a protection policy (category or direct assignment) nor a protection domain. In case of data loss or failure no restore via Nutanix means is possible. If a backup software is recorded for the customer, the finding is shown as information only."
+      de: "Ein relevanter Anteil der VMs ist weder über eine Protection Policy (Kategorie oder direkte Zuordnung) noch über einen Protection Domain geschützt. Bei Datenverlust oder Ausfall ist keine Wiederherstellung über Nutanix-Mittel möglich. VMs mit einem Backup der Backup-Software (Recovery Points „third_party_backup_snapshot_…“) gelten als geschützt. Ist beim Kunden eine Backup-Software hinterlegt, die in den Recovery Points keine Spuren hinterlässt, wird der Befund nur als Information ausgewiesen."
+      en: "A significant share of VMs is protected by neither a protection policy (category or direct assignment) nor a protection domain. In case of data loss or failure no restore via Nutanix means is possible. VMs with a backup by the backup software (recovery points “third_party_backup_snapshot_…”) count as protected. If a backup software is recorded for the customer that leaves no traces in the recovery points, the finding is shown as information only."
     recommendation:
       de: ["Kritische VMs umgehend über Kategorien einer Protection Policy zuordnen.", "Kategorie-basierte Policies nutzen, damit neue VMs automatisch geschützt werden.", "Bewusst ungeschützte VMs dokumentieren.", "Bei Backup über ein Drittprodukt die Backup-Software beim Kunden hinterlegen."]
       en: ["Assign critical VMs to a protection policy via categories immediately.", "Use category-based policies so that new VMs are protected automatically.", "Document VMs that are intentionally unprotected.", "If a third-party backup is used, record the backup software for the customer."]
     sources: ["v4:vmm categories/protectionType", "v4:datapolicies protection-policies", "v2.0 protection_domains"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l : null; })()"
-      match: "vmProtection(x, c).level === 'NONE'"
+      match: "vmProtection(x, c).level === 'NONE' && !vmProtection(x, c).backup"
       label: "x.name + ' (' + x.powerState + ')'"
-      info_if: "env.backupSoftware"
-      display: "(function(){ var l = guestVms(c); var n = l.filter(function(x){ return vmProtection(x, c).level === 'NONE'; }).length; return n + tr(' von ', ' of ') + l.length + tr(' ohne Nutanix-Schutz', ' without Nutanix protection') + (env.backupSoftware ? tr(' (Backup über ', ' (backup via ') + env.backupSoftware + ')' : ''); })()"
+      info_if: "env.backupSoftware && !backupMarks(c)"
+      display: "(function(){ var l = guestVms(c).filter(function(x){ return !nameListed(p.x_exclude, x.name); }); var n = l.filter(function(x){ var q = vmProtection(x, c); return q.level === 'NONE' && !q.backup; }).length; return (l.length - n) + tr(' von ', ' of ') + l.length + tr(' VMs durch Nutanix-Schutz oder Backup geschützt', ' VMs protected by Nutanix protection or backup') + (env.backupSoftware ? tr(' (Backup über ', ' (backup via ') + env.backupSoftware + ')' : ''); })()"
     params: { warn_pct_above: 10, crit_pct_above: 30 }
 
   - id: dp.no-offsite-copy
@@ -30,18 +32,20 @@ checks:
     title: { de: "VMs ohne Kopie außerhalb des Clusters", en: "VMs without a copy outside the cluster" }
     expected: { de: "Geschützte VMs werden repliziert oder zusätzlich gesichert", en: "Protected VMs are replicated or additionally backed up" }
     description:
-      de: "VMs sind nur durch lokale Snapshots geschützt. Snapshots liegen auf demselben Cluster wie die VM; bei Ausfall des Clusters, des Standorts oder bei einem Ransomware-Angriff auf den Cluster sind sie mit betroffen."
-      en: "VMs are protected by local snapshots only. Snapshots reside on the same cluster as the VM; a cluster or site failure or a ransomware attack on the cluster affects them as well."
+      de: "VMs sind nur durch lokale Snapshots geschützt. VMs mit Backup der Backup-Software zählen nicht. Snapshots liegen auf demselben Cluster wie die VM; bei Ausfall des Clusters, des Standorts oder bei einem Ransomware-Angriff auf den Cluster sind sie mit betroffen."
+      en: "VMs are protected by local snapshots only. VMs with a backup by the backup software do not count. Snapshots reside on the same cluster as the VM; a cluster or site failure or a ransomware attack on the cluster affects them as well."
     recommendation:
       de: ["Replikation an einen zweiten Cluster/Standort konfigurieren (Async, NearSync oder Metro je nach RPO-Anforderung).", "Alternativ oder zusätzlich ein Backup in ein separates System einrichten.", "Für kritische Systeme immutable Kopien vorsehen."]
       en: ["Configure replication to a second cluster/site (async, NearSync or Metro depending on the RPO requirement).", "Alternatively or additionally back up to a separate system.", "Provide immutable copies for critical systems."]
     sources: ["v4:datapolicies protection-policies (replicationConfigurations)", "v2.0 protection_domains"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l.filter(function(x){ return vmProtection(x, c).level !== 'NONE'; }) : null; })()"
-      match: "vmProtection(x, c).level === 'LOCAL'"
+      match: "vmProtection(x, c).level === 'LOCAL' && !vmProtection(x, c).backup"
       label: "x.name + ' (' + join(vmProtection(x, c).policies.concat(vmProtection(x, c).pds), 2) + ')'"
-      info_if: "env.backupSoftware"
+      info_if: "env.backupSoftware && !backupMarks(c)"
     params: { on_match: warn }
 
   - id: dp.protection-tiers
@@ -83,6 +87,8 @@ checks:
     sources: ["v4:datapolicies protection-policies", "v4:datapolicies recovery-plans/stages"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ if (!pc || !pc.dataProtection || !pc.dataProtection.recoveryPlans) return null; var l = guestVms(c); return l.filter(function(x){ var p = vmProtection(x, c); return p && p.policyReplicated; }); })()"
       match: "vmProtection(x, c).plans.length === 0"
       label: "x.name + ' (' + protectionText(vmProtection(x, c)) + ')'"
@@ -102,6 +108,8 @@ checks:
     sources: ["v4:datapolicies recovery-plans/stages", "v4:datapolicies protection-policies"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ if (!pc || !pc.dataProtection || !pc.dataProtection.recoveryPlans) return null; return c.vms.filter(function(x){ var p = vmProtection(x, c); return isGuestVm(x) && p && p.plans.length > 0; }); })()"
       match: "!vmProtection(x, c).replicated"
       label: "x.name + ' (Plan: ' + vmProtection(x, c).plans.join('/') + ', ' + PROTECTION_LABEL[vmProtection(x, c).level] + ')'"
@@ -121,6 +129,8 @@ checks:
     sources: ["v4:datapolicies protection-policies", "v4:vmm categories"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = guestVms(c); return l.some(function(x){ return vmProtection(x, c) !== null; }) ? l : null; })()"
       match: "vmProtection(x, c).policies.length > 1"
       label: "x.name + ' (' + vmProtection(x, c).policies.join(', ') + ')'"
@@ -139,6 +149,8 @@ checks:
     sources: ["v4:dataprotection recovery-points"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.lastRecoveryPoint; })"
       match: "daysSince(x.lastRecoveryPoint) > p.x_max_days"
       display: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.lastRecoveryPoint; }); var n = l.filter(function(x){ return daysSince(x.lastRecoveryPoint) > p.x_max_days; }).length; var old = null; l.forEach(function(x){ if (old === null || x.lastRecoveryPoint < old) old = x.lastRecoveryPoint; }); return n + tr(' von ', ' of ') + l.length + (old ? tr(' (ältester Recovery Point ', ' (oldest recovery point ') + ageAgo(old) + ')' : ''); })()"
@@ -159,6 +171,8 @@ checks:
     sources: ["v4:dataprotection recovery-points", "v4:datapolicies protection-policies"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.rpoSecs && x.lastRecoveryPoint; })"
       match: "(Date.parse(now) - Date.parse(x.lastRecoveryPoint)) / 1000 > p.x_rpo_factor * x.rpoSecs"
       display: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.protected === true && x.rpoSecs && x.lastRecoveryPoint; }); var n = 0, worst = null, wr = -1; l.forEach(function(x){ var ratio = (Date.parse(now) - Date.parse(x.lastRecoveryPoint)) / 1000 / x.rpoSecs; if (ratio > p.x_rpo_factor) n++; if (ratio > wr) { wr = ratio; worst = x; } }); return n + tr(' von ', ' of ') + l.length + (worst ? ' (' + worst.name + tr(': letzter Recovery Point ', ': last recovery point ') + ageAgo(worst.lastRecoveryPoint) + ', RPO ' + secsText(worst.rpoSecs) + ')' : ''); })()"
@@ -211,6 +225,8 @@ checks:
     sources: ["v3 vms protection_policy_state"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       when: "c.vms && c.vms.some(function(x){ return x.replicationStatus || x.policyCompliance; })"
       source: "c.vms.filter(function(x){ return isGuestVm(x) && (x.replicationStatus || x.policyCompliance); })"
       match: "(x.replicationStatus && x.replicationStatus !== 'SYNCED') || (x.policyCompliance && x.policyCompliance !== 'COMPLIANT')"
@@ -358,6 +374,30 @@ checks:
       crit_match: "lpdProblem(x, p) !== null && lpdProblem(x, p).sev === 'crit'"
       label: "x.name + ' (' + lpdProblem(x, p).text + ')'"
     params: { on_match: warn, x_warn_factor: 2, x_crit_factor: 4 }
+  - id: dp.backup-fresh
+    scope: cluster
+    severity: medium
+    title: { de: "Aktualität des Backups (Backup-Software)", en: "Backup freshness (backup software)" }
+    expected: { de: "Der neueste Backup jeder gesicherten VM ist nicht älter als 8 Tage", en: "The newest backup of every backed-up VM is not older than 8 days" }
+    description:
+      de: "Bei mindestens einer VM ist der neueste Recovery Point der Backup-Software (Name „third_party_backup_snapshot_…“) älter als erwartet. Das Backup läuft dann nicht wie geplant. Grundlage sind die Recovery Points, die die Backup-Software in Nutanix hinterlässt; den Erfolg der Backup-Jobs selbst zeigt nur die Backup-Software. Nur Gast-VMs werden bewertet (keine Prism-Central-, File-Server- oder andere Nutanix-VMs). VMs, die bewusst seltener oder gar nicht gesichert werden, lassen sich ausnehmen."
+      en: "For at least one VM the newest recovery point of the backup software (named “third_party_backup_snapshot_…”) is older than expected. The backup is then not running as planned. It is based on the recovery points that the backup software leaves in Nutanix; only the backup software itself shows whether its jobs succeed. Only guest VMs are rated (no Prism Central, file server or other Nutanix VMs). VMs that are backed up less often or not at all on purpose can be excluded."
+    recommendation:
+      de: ["Backup-Jobs der betroffenen VMs in der Backup-Software prüfen (Zeitplan, Fehler, Berechtigungen).", "Bei bewusst seltenerem Backup die Schwelle (x_max_days) anpassen oder die VM ausnehmen."]
+      en: ["Check the backup jobs of the affected VMs in the backup software (schedule, errors, permissions).", "For deliberately less frequent backups adjust the threshold (x_max_days) or exclude the VM."]
+    sources: ["v4 dataprotection config/recovery-points (name third_party_backup_snapshot_…)"]
+    eval:
+      when: "backupMarks(c)"
+      when_reason: { de: "Keine Recovery Points einer Backup-Software erkannt", en: "no recovery points of a backup software found" }
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} gesicherten VMs mit aktuellem Backup", en: "{ok} of {total} backed-up VMs with a current backup" }
+      source: "guestVms(c).filter(vmHasBackup)"
+      match: "!x.thirdPartyBackup.last || daysSince(x.thirdPartyBackup.last) > p.x_max_days"
+      label: "x.name + (x.thirdPartyBackup.last ? tr(' (letztes Backup vor ', ' (last backup ') + daysSince(x.thirdPartyBackup.last) + tr(' Tagen)', ' days ago)') : tr(' (Zeitpunkt unbekannt)', ' (time unknown)'))"
+    params: { on_match: warn, x_max_days: 8 }
+
   - id: dp.backup-software
     scope: cluster
     severity: medium

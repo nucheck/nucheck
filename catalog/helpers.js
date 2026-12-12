@@ -113,11 +113,16 @@ var PROTECTION_LABEL = {};
 function _set(list) { var s = {}; for (var i = 0; i < len(list || []); i++) s[list[i]] = true; return s; }
 function _better(a, b) { return PROTECTION_LEVELS.indexOf(a) >= PROTECTION_LEVELS.indexOf(b) ? a : b; }
 
+// Backup-Nachweis: Recovery Points der Backup-Software (Name „third_party_backup_snapshot_…“) an der VM.
+function vmHasBackup(vm) { return !!(vm && vm.thirdPartyBackup && vm.thirdPartyBackup.count > 0); }
+// Hinterlässt die Backup-Software im Cluster überhaupt Spuren? Nur dann lässt sich „VM ohne Backup“ beurteilen.
+function backupMarks(cl) { return guestVms(cl).some(vmHasBackup); }
+
 // vmProtection(vm, cluster): Schutzschichten einer VM aus der Kette
 //   VM ─Kategorien/Policy-ID─► Protection Policies (Regeln: LOCAL/ASYNC/NEARSYNC/SYNC)
 //   VM ─Kategorien/VM-ID────► Recovery Plans
 //   VM ─VM-ID───────────────► Legacy Protection Domains (Remote Sites, Metro)
-//   Backup: Kundeneinstellung env.backupSoftware
+//   Backup: Nachweis je VM (Recovery Points der Backup-Software, vm.thirdPartyBackup); env.backupSoftware ist nur die Angabe des Kunden
 // Liefert null, wenn weder Policy- noch PD-Daten vorliegen (→ Check „nicht prüfbar“).
 function vmProtection(vm, cl) {
   var dp = pc ? pc.dataProtection : null;
@@ -128,7 +133,7 @@ function vmProtection(vm, cl) {
   // replicated: an Replikation irgendwie beteiligt (Policy oder Legacy-Protection-Domain);
   // policyReplicated: die Replikation kommt von einer Protection Policy (nur dafür gibt es Recovery Plans)
   var r = { level: "NONE", rpoSecs: null, policies: [], plans: [], pds: [], paused: false, metro: false,
-            backup: !!(typeof env !== "undefined" && env && env.backupSoftware), replicated: false, policyReplicated: false, known: havePolicies || !!pds };
+            backup: vmHasBackup(vm), backupDeclared: !!(typeof env !== "undefined" && env && env.backupSoftware), replicated: false, policyReplicated: false, known: havePolicies || !!pds };
   if (havePolicies) {
     dp.policies.forEach(function (p) {
       var byCat = (p.categoryIds || []).some(function (c) { return cats[c]; });
@@ -332,9 +337,21 @@ function haText(v) {
 function cmLoaded(product) { return !!(env && env.configmax && env.configmax.products && env.configmax.products[product]); }
 // Tabelle eines Clusters (product: aos | ahv), gewählt über die AOS-Version des Clusters; null = keine.
 function cmCluster(product, cl) { var m = env && env.configmax && env.configmax[product]; return (m && cl && cl.aosVersion && m[cl.aosVersion]) || null; }
+// Tabelle eines File Servers (Nutanix Files), gewählt über seine Version; null = keine.
+function cmFiles(fs) { var m = env && env.configmax && env.configmax.files; return (m && fs && fs.version && m[fs.version]) || null; }
+// Grenzwert einer Tabelle, dessen Name alle Wörter (Kleinschreibung) enthält; null = keiner (die Namen der Tabellen sind Portaltexte).
+function cmFind(entry, words) {
+  if (!entry || !entry.limits) return null;
+  for (var k in entry.limits) {
+    var n = k.toLowerCase(), ok = true;
+    for (var i = 0; i < words.length; i++) { if (n.indexOf(words[i]) < 0) { ok = false; break; } }
+    if (ok && typeof entry.limits[k] === "number") return { name: k, value: entry.limits[k] };
+  }
+  return null;
+}
 // Warum es keinen Grenzwert gibt – Begründung für „nicht prüfbar“ (nennt die Datenquelle).
 function cmWhy(product, entry, what) {
-  var names = { pc: "Prism Central", aos: "AOS Storage", ahv: "AHV", dr: "Disaster Recovery" };
+  var names = { pc: "Prism Central", aos: "AOS Storage", ahv: "AHV", dr: "Disaster Recovery", files: "Files" };
   if (!cmLoaded(product)) return tr("Referenzdaten „Konfigurations-Maximums ", "Reference data “Configuration maximums ") + (names[product] || product) + tr("“ nicht geladen (Einstellungen → Referenzdaten)", "” not loaded (Settings → Reference data)");
   // entry.reason / entry.reasonEn: Begründung der Go-Seite (keine Tabelle, Größe nicht zuzuordnen)
   if (entry && entry.reason) return tr(entry.reason, entry.reasonEn || entry.reason);
@@ -405,4 +422,15 @@ function sshKeysText(sec) {
     return sec.sshKeysUser + tr(" hinterlegt, ", " added, ") + sec.sshKeysInternal + tr(" intern", " internal");
   if (sec.sshKeys === undefined || sec.sshKeys === null) return "–";
   return sec.sshKeys + tr(" (einschließlich interner Keys)", " (including internal keys)");
+}
+
+// ---- Nutanix Files (Scope files) ----
+// Höchstes erwartetes Alter (Tage) des neuesten Snapshots nach dem häufigsten Zeitplan (HOURLY, DAILY, WEEKLY, MONTHLY) plus Toleranz.
+function filesSnapshotLimitDays(schedules) {
+  var days = { HOURLY: 1, DAILY: 2, WEEKLY: 8, MONTHLY: 32 }, best = null;
+  for (var i = 0; i < (schedules || []).length; i++) {
+    var d = days[schedules[i].type];
+    if (d !== undefined && (best === null || d < best)) best = d;
+  }
+  return best === null ? 32 : best;
 }

@@ -250,6 +250,8 @@ checks:
     sources: ["v4:clustermgmt hosts", "v1 hosts rebootPending, hostMaintenanceModeReason"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.hosts"
       match: "x.rebootPending === true || x.maintenance === true || (x.maintenance && /maintenance|entering|active/i.test(String(x.maintenance)))"
       label: "x.name + (x.rebootPending ? tr(' (Reboot ausstehend)', ' (reboot pending)') : ' (Maintenance' + (x.maintenanceReason ? ': ' + x.maintenanceReason : '') + ')')"
@@ -308,6 +310,8 @@ checks:
     sources: ["v2 vms allow_live_migrate", "v4:vmm vms isLiveMigrateCapable"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms && c.vms.some(function(v){ return v.liveMigratable === true || v.liveMigratable === false; }) ? vmsOn(c) : null"
       match: "x.liveMigratable === false"
       label: "x.name"

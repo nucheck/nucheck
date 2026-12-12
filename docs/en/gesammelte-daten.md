@@ -22,17 +22,18 @@ Through the API of Prism Central (v4, v3, v2 and v1 via the proxy) these areas a
 | Trends | Daily values of the last 30 days for CPU, memory, storage usage, latency, data reduction and content cache per cluster, for the load of the Prism Central VM and for the most conspicuous VMs (up to 20 per metric and cluster). Plain number series without names |
 | Network | Subnets, VLANs, vSwitches, bond modes |
 | VMs | **Name**, vCPU, memory, operating system as reported by guest tools, power state, categories, protection policy, replication state |
-| Data protection | Protection policies, recovery plans, snapshots (age, count), replication |
+| Data protection | Protection policies, recovery plans, snapshots (age, count), replication, time and number of the recovery points of a backup software per VM |
 | Security and operations | User management (see below), directory services (name, URL, LDAPS yes/no), SNMP (enabled, v3, number of users), SMTP state, Pulse, SSH keys (**count**, not the keys), hardening settings (SCMA), certificates (expiry) |
 | License and lifecycle | License state, product versions, expiry dates, LCM settings per cluster (automatic inventory with time, automatic NCC update, source of the updates), uploaded update bundles (name, type, size, date) |
 | Operational events | Tasks of the recent past, settings for alert e-mails, results of NCC checks |
+| Nutanix Files (only with the Files module and a place in the license) | File servers (name, version, size, FSVMs with CPU and memory load, update state), shares (**name**, protocol, limit, usage, file count, snapshots, properties such as encryption, WORM, squash), quotas (kind and limit, without names), directory service (domain, domain controller), DNS records, replication, antivirus, alerts. Names of users, groups and service accounts are not taken over |
 
 ## Personal data
 
 The Health Check aims at technology, but individual fields may relate to people:
 
 - **User accounts** in Prism Central: user name, type (local, LDAP, SAML), state, last login, creation date. No passwords.
-- **Names** of VMs, hosts, clusters, subnets and categories. They are chosen freely and may contain, for example, names of people or customers.
+- **Names** of VMs, hosts, clusters, subnets, categories, file servers and shares. They are chosen freely and may contain, for example, names of people or customers.
 - **Addresses** (IP, host names) of Prism Central, hosts and services.
 - **E-mail addresses** in alert settings may appear in the raw data.
 

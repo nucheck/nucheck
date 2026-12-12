@@ -2,7 +2,7 @@
 # Kategorien in Report-Reihenfolge. Checks liegen in checks/<kategorie>.yaml.
 # Fakten-Struktur: facts-schema.md · Hilfsfunktionen: helpers.js
 
-version: "2026.12.11"
+version: "2026.12.12"
 
 categories:
   # --- Cluster
@@ -28,3 +28,9 @@ categories:
   - { id: pc-dr,           scope: pc,      order: 250, title: { de: "Prism Central: Backup & DR",         en: "Prism Central: backup & DR" } }
   - { id: pc-operations,   scope: pc,      order: 260, title: { de: "Prism Central: Betrieb & Flow",      en: "Prism Central: operations & Flow" } }
   - { id: pc-limits,       scope: pc,      order: 270, title: { de: "Prism Central: Konfigurations-Maximums", en: "Prism Central: configuration maximums" } }
+
+  # --- Nutanix Files (Modul files, je File Server)
+  - { id: files-health,     scope: files,   order: 300, title: { de: "Files: Zustand & Betrieb",        en: "Files: health & operation" } }
+  - { id: files-protection, scope: files,   order: 310, title: { de: "Files: Datensicherung",           en: "Files: data protection" } }
+  - { id: files-security,   scope: files,   order: 320, title: { de: "Files: Sicherheit & Zugriff",     en: "Files: security & access" } }
+  - { id: files-capacity,   scope: files,   order: 330, title: { de: "Files: Kapazität & Freigaben",    en: "Files: capacity & shares" } }

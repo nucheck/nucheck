@@ -21,12 +21,12 @@ A feature marked “service provider” exists only in service-provider mode ([s
 
 ## Checking
 
-The check catalog contains 207 checks in 21 categories, all bilingual. A check only evaluates what exists and is in use: if you do not use Active Directory you get no finding about it.
+The check catalog contains 208 checks in 21 categories, all bilingual. A check only evaluates what exists and is in use: if you do not use Active Directory you get no finding about it.
 
 | Area | Count | Examples |
 |---|---|---|
 | Capacity | 13 | CPU and RAM utilisation, storage runway, overcommit, data reduction, latency |
-| Data protection | 21 | unprotected VMs, missing off-site copy, RPO violation, old recovery points, replication, recovery plans, test failover, last job per recovery plan |
+| Data protection | 22 | unprotected VMs (including backup evidence from the recovery points of the backup software), backup freshness, missing off-site copy, RPO violation, old recovery points, replication, recovery plans, test failover, last job per recovery plan |
 | Hardware | 8 | disks, SSD wear, IPMI, homogeneous hardware, platform EOL |
 | Licensing | 2 | violations and support status per cluster (expiry and compliance of licenses belong to Prism Central) |
 | Limits | 6 | configuration maximums of AHV and AOS |
@@ -44,7 +44,7 @@ The check catalog contains 207 checks in 21 categories, all bilingual. A check o
 |---|---|
 | Reference data from Nutanix | The health check downloads lifecycle (EOL/EOS) and configuration maximums itself, optionally through a proxy, or you upload them as CSV ([reference-data.md](reference-data.md)) |
 | Adjust thresholds | Thresholds and severity can be overridden, per organisation or customer, environment or cluster. The narrowest scope wins |
-| Exclude VMs from a check | For “Nutanix Guest Tools (NGT)” the parameter `x_exclude_vms` excludes single VMs (names separated by commas, `*` as wildcard), as an override per cluster (default) or environment. In the check result you tick the affected VMs for this; “Adjust parameters & rules” opens the override window in the result with the cluster preselected. The VMs count neither as a deviation nor in the total |
+| Exclude entries from a check | Many checks with single results (VMs, shares, accounts, networks, rules and more) let single entries be excluded, for example “Nutanix Guest Tools (NGT)” or “Snapshot freshness”. In the check result you tick the affected entries for this. A **reason is required**. The exclusion applies to the cluster or file server, the environment, the customer or globally; names may contain `*` as wildcard. Under “Excluded” in the result the exclusions are visible with their reason and can be removed, under “Adjust parameters & rules” they can be edited as a table. Excluded entries count neither as a deviation nor in the total. The report lists them in the chapter “Exclusions from checks” with the reason |
 | Browse the catalog | The catalog shows every check with description, recommendation, sources and overrides |
 | Lifecycle Manager per cluster | The update source, auto inventory with time, auto update for NCC and uploaded bundles are read per cluster. What does not apply to a dark site (for example the https connection with direct upload) is shown as “not applicable” |
 | Additional modules | Flow, Files and Objects can be licensed one by one. Their checks run only with a license |

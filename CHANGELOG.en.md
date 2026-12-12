@@ -4,6 +4,26 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.13
+
+**New**
+- Nutanix Files (module “files”): the file server is checked as a system of its own, with 42 checks on health (FSVMs, alerts, DNS, version and end of support, partner servers), data protection (snapshots, replication, previous versions), security (virus scan, ransomware protection, NFS and SMB settings, permissions, WORM, directory service) and capacity (fill level, quotas, shares, latency). The file servers of an environment are discovered and can be switched on and off individually. The collector collects them too, and the receiver enforces the license on import. Result view, export and report show the file server as a system of its own (a table of its own in the report).
+- License: the module “files” also needs a number of licensed file servers; the Systemhaus license contains the module without limit. When the number is exceeded the oldest file server stays active.
+- Exclusions for single results: for 60 checks with several results (VMs, shares, accounts, networks, rules, CVEs and more) single entries can be left out of the check, in the result by tick box or in the window “Adjust parameters & rules” as a table. A reason is required. The exclusion applies to the cluster or file server, the environment, the customer or globally. Excluded entries count neither as a deviation nor in the total, are visible in the result under “Excluded” (with the reason, removable) and appear in the report in the chapter “Exclusions from checks”.
+- Backup evidence: recovery points of a backup software (name “third_party_backup_snapshot_…”) count per VM as evidence of a backup. New is the check “Backup freshness (backup software)” with a limit of 8 days (adjustable); only guest VMs are rated. VMs with a backup count as protected in “VMs without any protection” and “VMs without a copy outside the cluster”.
+- Lists of affected objects first show five entries; “Show all” opens the whole list for scrolling.
+- The texts of the Files checks give the result as a sentence (“3 of 3 FSVMs powered on”) instead of “0 of 3”.
+
+**Changed**
+- “VMs without any protection” and “VMs without a copy outside the cluster” stay informational only if a backup software is recorded for the customer but no recovery points of it can be found in the cluster. If the evidence is found, VMs without a backup are a finding.
+- Recovery points of a backup software no longer count as recovery points of the Nutanix protection (age, RPO).
+- The collector takes no names of users, groups or service accounts from Files.
+- Existing exclusion lists without a reason stay effective, show “no reason recorded” and can only be saved again with a reason.
+
+**Notes**
+- Some Files checks are marked “not yet verified with customer data”.
+- A read role is enough for the file servers; notes on the permissions are in the documentation.
+
 ## 0.1.12
 
 **New**

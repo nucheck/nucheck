@@ -127,6 +127,8 @@ checks:
     sources: ["v1 health_checks (enabled)"]
     eval:
       type: entities
+      key: "x.id"
+      exclude_param: x_exclude
       source: "c.healthChecks.disabled"
       match: "true"
       display: "(function(){ var l = c.healthChecks.disabled; return l.length ? l.length + tr(' deaktiviert: ', ' disabled: ') + l.map(function(x){ return x.name || x.id; }).join(', ') : tr('keine deaktiviert', 'none disabled'); })()"
@@ -147,6 +149,8 @@ checks:
     sources: ["v1 health_checks (Parameter vs. Default, modifiedByUsername)"]
     eval:
       type: entities
+      key: "x.id"
+      exclude_param: x_exclude
       source: "c.healthChecks.modified"
       match: "true"
       display: "(function(){ var l = c.healthChecks.modified; return l.length ? l.length + tr(' geändert: ', ' modified: ') + uniq(l.map(function(x){ return x.id; })).join(', ') : tr('keine geändert', 'none modified'); })()"

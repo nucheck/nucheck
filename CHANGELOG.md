@@ -4,6 +4,26 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.13
+
+**Neu**
+- Nutanix Files (Modul „files“): Der File Server wird als eigenes System geprüft, mit 42 Prüfungen zu Zustand (FSVMs, Alarme, DNS, Version und Support-Ende, Partner-Server), Datensicherung (Snapshots, Replikation, Vorherige Versionen), Sicherheit (Virenscan, Ransomware-Schutz, NFS- und SMB-Einstellungen, Berechtigungen, WORM, Verzeichnisdienst) und Kapazität (Füllstand, Quotas, Freigaben, Latenz). Die File Server einer Umgebung werden entdeckt und lassen sich einzeln ein- und ausschalten. Auch der Collector sammelt sie mit, die Zentrale setzt die Lizenz beim Import durch. Ergebnisansicht, Export und Bericht führen den File Server als eigenes System (eigene Tabelle im Bericht).
+- Lizenz: Das Modul „files“ braucht zusätzlich eine Anzahl lizenzierter File Server; die Systemhaus-Lizenz enthält das Modul ohne Begrenzung. Bei Überschreitung bleibt der älteste File Server aktiv.
+- Ausnahmen für Einzelergebnisse: Bei 60 Prüfungen mit mehreren Ergebnissen (VMs, Freigaben, Konten, Netze, Regeln, CVEs und mehr) lassen sich einzelne Einträge von der Prüfung ausnehmen, im Ergebnis per Häkchen oder im Fenster „Parameter & Regeln anpassen“ als Tabelle. Eine Begründung ist Pflicht. Die Ausnahme gilt für den Cluster bzw. File Server, die Umgebung, den Kunden oder global. Ausgenommene Einträge zählen weder als Abweichung noch in der Gesamtzahl, sind im Ergebnis unter „Ausgenommen“ sichtbar (mit Begründung, aufhebbar) und stehen im Bericht im Kapitel „Ausnahmen von Prüfungen“.
+- Backup-Nachweis: Recovery Points einer Backup-Software (Name „third_party_backup_snapshot_…“) gelten je VM als Nachweis eines Backups. Neu ist die Prüfung „Aktualität des Backups (Backup-Software)“ mit Grenze von 8 Tagen (einstellbar); bewertet werden nur Gast-VMs. VMs mit Backup zählen bei „VMs ohne jeden Schutz“ und „VMs ohne Kopie außerhalb des Clusters“ als geschützt.
+- Listen betroffener Objekte zeigen zunächst fünf Einträge; „Alle anzeigen“ öffnet die ganze Liste zum Scrollen.
+- Texte der Prüfungen von Files nennen das Ergebnis als Satz („3 von 3 FSVMs eingeschaltet“) statt „0 von 3“.
+
+**Geändert**
+- „VMs ohne jeden Schutz“ und „VMs ohne Kopie außerhalb des Clusters“ bleiben nur dann Information, wenn beim Kunden eine Backup-Software eingetragen ist, aber im Cluster keine Recovery Points davon zu finden sind. Findet sich der Nachweis, sind VMs ohne Backup ein Befund.
+- Recovery Points einer Backup-Software zählen nicht mehr zu den Recovery Points der Nutanix-Sicherung (Alter, RPO).
+- Der Collector übernimmt von Files keine Namen von Benutzern, Gruppen oder Dienstkonten.
+- Bestehende Ausnahmelisten ohne Begründung bleiben wirksam, zeigen „keine Begründung hinterlegt“ und lassen sich nur mit Begründung neu speichern.
+
+**Hinweise**
+- Einige Files-Prüfungen sind als „noch nicht an Kundendaten geprüft“ gekennzeichnet.
+- Für die Anmeldung der File Server genügt die Leserolle; Hinweise zu den Berechtigungen stehen in der Dokumentation.
+
 ## 0.1.12
 
 **Neu**

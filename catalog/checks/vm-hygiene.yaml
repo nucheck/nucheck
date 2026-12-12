@@ -17,6 +17,8 @@ checks:
     sources: ["v4:dataprotection recovery-points", "v2 snapshots"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.oldestSnapshot; })"
       match: "daysSince(x.oldestSnapshot) > p.x_max_days"
       label: "x.name + tr(' (ältester Snapshot ', ' (oldest snapshot ') + daysSince(x.oldestSnapshot) + tr(' Tage)', ' days)')"
@@ -38,7 +40,7 @@ checks:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
       type: entities
-      source: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON' && !nameListed(p.x_exclude_vms, x.name); }); return (l.length === 0 || l.some(function(x){ return x.ngt !== undefined; })) ? l.filter(function(x){ return x.ngt !== undefined; }).map(function(x){ return x.ngt === null ? { name: x.name, ngt: { installed: false, reachable: false } } : x; }) : null; })()"
+      source: "(function(){ var l = c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON'; }); return (l.length === 0 || l.some(function(x){ return x.ngt !== undefined; })) ? l.filter(function(x){ return x.ngt !== undefined; }).map(function(x){ return x.ngt === null ? { name: x.name, ngt: { installed: false, reachable: false } } : x; }) : null; })()"
       match: "!x.ngt.installed || !x.ngt.reachable || (x.ngt.availableVersion && x.ngt.version && verCmp(x.ngt.version, x.ngt.availableVersion) < 0)"
       key: "x.name"
       exclude_param: x_exclude_vms
@@ -78,6 +80,8 @@ checks:
     sources: ["v4:vmm isIsoInserted", "v3 iso_mount_state"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON'; })"
       match: "x.isoMounted === true"
       label: "x.name"
@@ -97,6 +101,8 @@ checks:
     sources: ["v4:vmm powerState, updateTime"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'OFF' && x.updateTime; })"
       match: "daysSince(x.updateTime) > p.x_max_days"
       label: "x.name + tr(' (aus seit ca. ', ' (off for approx. ') + daysSince(x.updateTime) + tr(' Tagen)', ' days)')"
@@ -117,6 +123,8 @@ checks:
     sources: ["v4:vmm lastBootupTime"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.powerState === 'ON' && x.lastBoot; })"
       match: "daysSince(x.lastBoot) > p.x_max_days"
       label: "x.name + ' (' + daysSince(x.lastBoot) + tr(' Tage)', ' days)')"
@@ -136,6 +144,8 @@ checks:
     sources: ["v4:vmm guestOsFullName, bootConfig, vtpmConfig"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.guestOs && x.bootType; })"
       match: "(/Windows 11/i.test(x.guestOs) && (x.bootType !== 'SECURE_BOOT' || !x.vtpm)) || (/Server 202[2-9]/i.test(x.guestOs) && x.bootType === 'LEGACY')"
       label: "x.name + ' (' + x.guestOs + ', ' + x.bootType + (x.vtpm ? ', vTPM' : tr(', kein vTPM', ', no vTPM')) + ')'"
@@ -165,6 +175,8 @@ checks:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.cpuReadyPct !== undefined && x.cpuReadyPct !== null; }); return l.length ? l : null; })()"
       match: "x.cpuReadyPct > p.x_max_pct"
       label: "x.name + ' (' + x.cpuReadyPct + ' % Ready, ' + x.vcpus + ' vCPU)'"
@@ -192,6 +204,8 @@ checks:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.swapActivity !== undefined || (x.memUsagePct !== undefined && x.memUsagePct !== null); }); return l.length ? l : null; })()"
       match: "(x.swapDays !== undefined && x.swapDays >= p.x_min_swap_days && (x.memUsagePct === undefined || x.memUsagePct === null || x.memUsagePct > p.x_swap_mem_pct)) || x.memUsagePct > p.x_max_pct"
       label: "x.name + ' (' + (x.swapDays >= p.x_min_swap_days ? tr('Swap an ', 'Swap on ') + x.swapDays + tr(' Tagen', ' days') : '') + (x.memUsagePct !== undefined && x.memUsagePct !== null ? ' RAM Ø ' + x.memUsagePct + ' %' : '') + ')'"
@@ -221,6 +235,8 @@ checks:
       when: "vmsOn(c).length > 0 || !c.vms"
       when_reason: { de: "keine eingeschalteten VMs", en: "no powered-on VMs" }
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "(function(){ var l = vmsOn(c).filter(function(x){ return x.cpuPeakPct !== undefined && x.cpuPeakPct !== null; }); return l.length ? l.filter(function(x){ return x.vcpus >= p.x_min_vcpus; }) : null; })()"
       match: "x.cpuPeakPct < p.x_max_peak_pct"
       label: "x.name + ' (' + x.vcpus + ' vCPU, Peak ' + x.cpuPeakPct + ' %)'"
@@ -240,6 +256,8 @@ checks:
     sources: ["v4:vmm cpuPassthroughEnabled, vcpuHardPinning, memoryOvercommit"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x); })"
       match: "x.cpuPassthrough === true || x.vcpuHardPinning === true || x.memoryOvercommit === true"
       label: "x.name + ' (' + [x.cpuPassthrough ? 'CPU-Passthrough' : '', x.vcpuHardPinning ? 'Hard-Pinning' : '', x.memoryOvercommit ? 'Memory-Overcommit' : ''].filter(function(s){ return s; }).join(', ') + ')'"
@@ -259,6 +277,8 @@ checks:
     sources: ["v4:vmm vm-host-affinity-policies, compliance state"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.vms.filter(function(x){ return isGuestVm(x) && x.affinityViolation !== undefined && x.affinityViolation !== null; })"
       match: "x.affinityViolation === true"
       label: "x.name"
@@ -278,6 +298,8 @@ checks:
     sources: ["v4:vmm images", "v3 images"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.images"
       match: "x.inUse === false"
       label: "x.name + ' (' + bytes(x.sizeBytes) + ')'"
@@ -297,6 +319,8 @@ checks:
     sources: ["v4:volumes volume-groups usageType"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.volumeGroups ? c.volumeGroups.filter(function(x){ return !x.internal; }) : c.volumeGroups"
       match: "x.attached === false"
       label: "x.name"
@@ -316,6 +340,8 @@ checks:
     sources: ["v4:volumes volume-groups enabledAuthentications"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.volumeGroups ? c.volumeGroups.filter(function(x){ return !x.internal; }) : c.volumeGroups"
       match: "x.external === true && x.chap === false"
       label: "x.name"

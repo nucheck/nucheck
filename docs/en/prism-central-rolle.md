@@ -27,6 +27,10 @@ The Health Check and the collector sign in to Prism Central with **one user**. T
 
 **Important for security:** Prism Central does not separate reading from triggering for these jobs. The permissions make the jobs readable, but **technically also allow the account to start a test failover, a failover or a migration**. The Health Check and the collector never do that (they only read). If you do not want to carry that risk for the account, use only the first group (then `lastJobStatus` is missing) or leave the extra role out and accept the limitation in the row “Prism Viewer only”. The extra role must be assigned **in addition** to Prism Viewer: a role of its own, even with all read permissions, is rejected for the calls to the clusters.
 
+## Nutanix Files
+
+**Prism Viewer** is sufficient for the checks of Nutanix Files (Files module): file servers, shares, statistics, quotas, directory service and alerts are readable. No additional permissions are needed. A permanent collector collects the file servers of a Prism Central along with the rest; the license at the central instance (number of file servers) decides which of them are evaluated.
+
 ## What is missing with Prism Viewer only
 
 This data comes **only with Super Admin**. With Prism Viewer (also with the extra role) the checks show as “not checkable with Prism Viewer (by design)”, and the “Sources” tab shows a 403 on Prism Element.

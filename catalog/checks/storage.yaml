@@ -17,6 +17,8 @@ checks:
     sources: ["v4:storage storage-containers", "v1 containers"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.containers.filter(function(x){ return !x.internal; })"
       match: "x.compression === false"
       label: "x.name + (x.usedBytes ? ' (' + bytes(x.usedBytes) + tr(' belegt)', ' used)') : '')"
@@ -36,6 +38,8 @@ checks:
     sources: ["v1 containers.potentialSavingsPct"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.containers.filter(function(x){ return !x.internal; })"
       match: "x.potentialSavingsPct !== null && x.potentialSavingsPct !== undefined && x.potentialSavingsPct > p.x_warn_pct"
       label: "x.name + ' (' + x.potentialSavingsPct + ' %)'"
@@ -72,6 +76,8 @@ checks:
     sources: ["v4:storage storage-containers", "v1 containers.replicationFactor"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.containers.filter(function(x){ return !x.internal && x.rf !== null && x.rf !== undefined; })"
       match: "x.rf !== c.redundancyFactor"
       label: "x.name + ' (RF' + x.rf + tr(', Cluster RF', ', cluster RF') + c.redundancyFactor + ')'"
@@ -137,6 +143,8 @@ checks:
     sources: ["v4:storage storage-containers.isMarkedForRemoval"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.containers.filter(function(x){ return !x.internal; })"
       match: "x.markedForRemoval === true"
       label: "x.name"

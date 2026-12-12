@@ -1,0 +1,325 @@
+# Nutanix Files: Sicherheit und Zugriff (Scope files, je File Server). Format siehe files-health.yaml.
+
+category: files-security
+module: files
+checks:
+  - id: files.security.ransomware
+    scope: files
+    severity: medium
+    title: { de: "Ransomware-Schutz (Dateiendungen)", en: "Ransomware protection (file extensions)" }
+    expected: { de: "Blockierte Ransomware-Dateiendungen konfiguriert", en: "Blocked ransomware file extensions configured" }
+    description:
+      de: "Für den File Server ist keine Liste blockierter Ransomware-Dateiendungen konfiguriert. Dateien mit typischen Endungen von Verschlüsselungstrojanern werden dann nicht abgewiesen."
+      en: "No list of blocked ransomware file extensions is configured for the file server. Files with typical extensions of encryption malware are then not rejected."
+    recommendation:
+      de: ["Die Ransomware-Konfiguration in Files einrichten und die Liste der Endungen pflegen.", "Zusätzlich Snapshots, Replikation und ein Backup vorhalten, die Endungsliste allein schützt nicht."]
+      en: ["Set up the ransomware configuration in Files and maintain the list of extensions.", "Also keep snapshots, replication and a backup, the extension list alone does not protect."]
+    sources: ["v4 files file-servers/{id}/ransomware-configs"]
+    eval:
+      when: "f.shares && f.shares.length > 0"
+      when_reason: { de: "Keine Freigaben vorhanden", en: "no shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.ransomware) return { status: 'unknown', reason: tr('Ransomware-Konfiguration nicht lesbar', 'ransomware configuration not readable') };
+          return { status: f.ransomware.configured ? 'ok' : 'warn', value: f.ransomware.configured ? f.ransomware.extensions.length + tr(' Endungen', ' extensions') : tr('nicht konfiguriert', 'not configured') };
+        })()
+
+  - id: files.security.antivirus
+    scope: files
+    severity: medium
+    unverified: true
+    title: { de: "Antivirus-Anbindung", en: "Antivirus connection" }
+    expected: { de: "Antivirus-Server vorhanden und verbunden", en: "Antivirus server present and connected" }
+    description:
+      de: "Es ist kein Antivirus-Server angebunden (Information) oder ein angebundener Server ist nicht erreichbar (Warnung). Ohne funktionierenden Virenscan werden Dateien auf den Freigaben nicht geprüft."
+      en: "No antivirus server is connected (information) or a connected server is not reachable (warning). Without a working virus scan files on the shares are not checked."
+    recommendation:
+      de: ["Einen ICAP-fähigen Antivirus-Server anbinden und die Verbindung in Files testen.", "Bei Fehlern Erreichbarkeit, Port und Zugangsdaten des Servers prüfen."]
+      en: ["Connect an ICAP capable antivirus server and test the connection in Files.", "On errors check reachability, port and credentials of the server."]
+    sources: ["v4 files file-servers/{id}/anti-virus-servers"]
+    eval:
+      when: "f.shares && f.shares.length > 0"
+      when_reason: { de: "Keine Freigaben vorhanden", en: "no shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.antivirus) return { status: 'unknown', reason: tr('Antivirus-Server nicht lesbar', 'antivirus servers not readable') };
+          var s = f.antivirus.servers;
+          if (s.length === 0) return { status: 'info', value: tr('kein Antivirus-Server', 'no antivirus server') };
+          var bad = s.filter(function(x){ return x.connectionStatus === 'NOT_REACHABLE'; });
+          if (bad.length) return { status: 'warn', value: bad.length + ' / ' + s.length, affected: bad.map(function(x){ return x.name; }) };
+          return { status: 'ok', value: s.length + tr(' Server', ' server(s)') };
+        })()
+
+  - id: files.security.virus-scan
+    scope: files
+    severity: medium
+    unverified: true
+    title: { de: "Virenscan je Freigabe", en: "Virus scan per share" }
+    expected: { de: "Virenscan für alle Freigaben aktiv", en: "Virus scan enabled for all shares" }
+    description:
+      de: "Ein Antivirus-Server ist angebunden, aber für mindestens eine Freigabe ist keine Virenscan-Richtlinie aktiv. Diese Freigaben werden nicht geprüft."
+      en: "An antivirus server is connected but no virus scan policy is active for at least one share. Those shares are not checked."
+    recommendation:
+      de: ["Für die genannten Freigaben eine Virenscan-Richtlinie anlegen (Prüfung beim Lesen oder Schreiben)."]
+      en: ["Create a virus scan policy for the shares named (scan on read or write)."]
+    sources: ["v4 files file-servers/{id}/virus-scan-policies"]
+    eval:
+      when: "f.antivirus && f.antivirus.servers.length > 0"
+      when_reason: { de: "Kein Antivirus-Server angebunden", en: "no antivirus server connected" }
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Freigaben mit Virenscan-Richtlinie", en: "{ok} of {total} shares with a virus scan policy" }
+      source: "f.shares"
+      match: "!f.antivirus.policies.some(function(p){ return p.shareId === x.id && p.enabled !== false; })"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: files.security.infected-files
+    scope: files
+    severity: critical
+    unverified: true
+    title: { de: "Infizierte Dateien", en: "Infected files" }
+    expected: { de: "Keine offenen infizierten Dateien", en: "No open infected files" }
+    description:
+      de: "Der Virenscan hat infizierte Dateien gemeldet, die noch nicht behandelt sind. Sie können sich im Netz verbreiten."
+      en: "The virus scan reported infected files that are not handled yet. They can spread across the network."
+    recommendation:
+      de: ["Die Dateien in Files prüfen, in Quarantäne halten oder löschen und die Quelle der Infektion suchen.", "Betroffene Clients isolieren und prüfen."]
+      en: ["Check the files in Files, keep them quarantined or delete them and look for the source of the infection.", "Isolate and check the affected clients."]
+    sources: ["v4 files file-servers/{id}/infected-files"]
+    eval:
+      type: entities
+      summary: { de: "{n} infizierte Dateien", en: "{n} infected files" }
+      source: "f.antivirus ? f.antivirus.infectedFiles : null"
+      match: "true"
+      label: "x.path + (x.threat ? ' (' + x.threat + ')' : '')"
+    params: { on_match: crit }
+
+  - id: files.security.nfs-squash
+    scope: files
+    severity: medium
+    title: { de: "NFS-Freigaben ohne Squash", en: "NFS shares without squash" }
+    expected: { de: "Root-Squash oder All-Squash auf allen NFS-Freigaben", en: "Root squash or all squash on all NFS shares" }
+    description:
+      de: "Bei mindestens einer NFS-Freigabe ist die Benutzerzuordnung (Squash) ausgeschaltet. Der Benutzer root eines Clients hat dann Root-Rechte auf den Daten."
+      en: "At least one NFS share has user mapping (squash) turned off. The root user of a client then has root rights on the data."
+    recommendation:
+      de: ["Root-Squash einschalten, wenn Clients keine Root-Rechte brauchen.", "Ausnahmen begründen und dokumentieren."]
+      en: ["Enable root squash if clients do not need root rights.", "Justify and document exceptions."]
+    sources: ["v4 files mount-targets (nfsProperties.squashType)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} NFS-Freigaben mit Squash", en: "{ok} of {total} NFS shares with squash" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'NFS'; }) : null"
+      match: "x.nfs && x.nfs.squash === 'NONE'"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: files.security.nfs-auth
+    scope: files
+    severity: low
+    info: true
+    title: { de: "NFS-Authentifizierung", en: "NFS authentication" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt NFS-Freigaben, die nur AUTH_SYS (Systemauthentifizierung) ohne Kerberos nutzen. Dabei vertraut der Server den Angaben des Clients zu Benutzer und Gruppe."
+      en: "Shows NFS shares that only use AUTH_SYS (system authentication) without Kerberos. The server then trusts what the client says about user and group."
+    recommendation:
+      de: ["Für sensible Daten Kerberos verwenden.", "Zugriff im Netzwerk auf die berechtigten Clients einschränken."]
+      en: ["Use Kerberos for sensitive data.", "Restrict network access to the authorised clients."]
+    sources: ["v4 files mount-targets (nfsProperties.authenticationType)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} NFS-Freigaben mit Kerberos oder eingeschränkter Authentifizierung", en: "{ok} of {total} NFS shares with Kerberos or restricted authentication" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'NFS'; }) : null"
+      match: "x.nfs && x.nfs.auth === 'SYSTEM'"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: files.security.smb-encryption
+    scope: files
+    severity: low
+    info: true
+    title: { de: "SMB-Verschlüsselung", en: "SMB encryption" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt SMB-Freigaben ohne SMB3-Verschlüsselung. Der Datenverkehr zwischen Client und File Server wird dann unverschlüsselt übertragen."
+      en: "Shows SMB shares without SMB3 encryption. Traffic between client and file server is then transferred unencrypted."
+    recommendation:
+      de: ["SMB3-Verschlüsselung für Freigaben mit sensiblen Daten aktivieren (kostet etwas Leistung)."]
+      en: ["Enable SMB3 encryption for shares with sensitive data (costs some performance)."]
+    sources: ["v4 files mount-targets (smbProperties.isSmb3EncryptionEnabled)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} SMB-Freigaben mit Verschlüsselung", en: "{ok} of {total} SMB shares with encryption" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'SMB'; }) : null"
+      match: "x.smb && x.smb.encryption === false"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: files.security.smb-abe
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Access Based Enumeration (SMB)", en: "Access based enumeration (SMB)" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt SMB-Freigaben ohne Access Based Enumeration. Benutzer sehen dann auch Ordner und Dateien, auf die sie keinen Zugriff haben."
+      en: "Shows SMB shares without access based enumeration. Users then also see folders and files they cannot access."
+    recommendation:
+      de: ["Access Based Enumeration für Freigaben mit abteilungsbezogenen Ordnern aktivieren."]
+      en: ["Enable access based enumeration for shares with department folders."]
+    sources: ["v4 files mount-targets (smbProperties.isAccessBasedEnumerationEnabled)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} SMB-Freigaben mit Access-Based Enumeration", en: "{ok} of {total} SMB shares with access-based enumeration" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'SMB'; }) : null"
+      match: "x.smb && x.smb.abe === false"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: files.security.directory
+    scope: files
+    severity: medium
+    title: { de: "Verzeichnisdienst für SMB", en: "Directory service for SMB" }
+    expected: { de: "Der File Server ist in eine Domäne eingebunden, wenn SMB-Freigaben bestehen", en: "The file server is joined to a domain if SMB shares exist" }
+    description:
+      de: "Es gibt SMB-Freigaben, aber der File Server ist nicht in eine Active-Directory-Domäne eingebunden. Ohne Domäne gibt es keine Benutzeranmeldung und keine Berechtigungen auf Benutzerebene."
+      en: "There are SMB shares but the file server is not joined to an Active Directory domain. Without a domain there is no user sign-in and no permissions at user level."
+    recommendation:
+      de: ["Den File Server in die Domäne einbinden (Authentication → Directory Services).", "Bevorzugten Domain Controller und ein Dienstkonto mit minimalen Rechten verwenden."]
+      en: ["Join the file server to the domain (Authentication → Directory Services).", "Use a preferred domain controller and a service account with minimal rights."]
+    sources: ["v4 files file-servers/{id}/directory-services", "v4.0.a6 files name-services"]
+    eval:
+      when: "f.shares && f.shares.some(function(s){ return s.protocol === 'SMB'; })"
+      when_reason: { de: "Keine SMB-Freigaben vorhanden", en: "no SMB shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.directory) return { status: 'unknown', reason: tr('Verzeichnisdienst nicht lesbar', 'directory service not readable') };
+          if (!f.directory.domain) return { status: 'warn', value: tr('keine Domäne', 'no domain') };
+          return { status: 'ok', value: f.directory.domain + (f.directory.preferredDc ? ' (' + f.directory.preferredDc + ')' : '') };
+        })()
+
+  - id: files.security.file-blocking
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Dateiblockierung", en: "File blocking" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob Benachrichtigungsrichtlinien mit Dateiblockierung (Sperrliste oder Freigabeliste von Dateiendungen) eingerichtet sind."
+      en: "Shows whether notification policies with file blocking (block list or allow list of file extensions) are set up."
+    recommendation:
+      de: ["Unerwünschte Dateitypen (zum Beispiel ausführbare Dateien) auf Freigaben für Benutzerdaten sperren."]
+      en: ["Block unwanted file types (for example executables) on shares for user data."]
+    sources: ["v4 files file-servers/{id}/notification-policies"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!f.notificationPolicies) return { status: 'unknown', reason: tr('Richtlinien nicht lesbar', 'policies not readable') };
+          var n = f.notificationPolicies.length;
+          return { status: 'info', value: n === 0 ? tr('keine Richtlinie', 'no policy') : n + tr(' Richtlinie(n)', ' policy(ies)') };
+        })()
+
+  - id: files.security.worm
+    scope: files
+    severity: low
+    info: true
+    title: { de: "WORM-Freigaben", en: "WORM shares" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Freigaben mit WORM (write once, read many): Dateien können nach dem Schreiben für die Aufbewahrungszeit nicht verändert oder gelöscht werden. Im Compliance-Modus lässt sich das nicht rückgängig machen."
+      en: "Shows shares with WORM (write once, read many): files cannot be changed or deleted for the retention period after writing. In compliance mode this cannot be undone."
+    recommendation:
+      de: ["WORM nur für Daten mit Aufbewahrungspflicht einsetzen und Aufbewahrungszeit und Modus sorgfältig wählen."]
+      en: ["Use WORM only for data with a retention obligation and choose retention period and mode carefully."]
+    sources: ["v4 files mount-targets (wormSpec)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben mit WORM", en: "{n} of {total} shares with WORM" }
+      source: "f.shares"
+      match: "x.worm && x.worm.type !== 'DISABLED'"
+      label: "x.name + ' (' + (x.worm.compliance ? tr('Compliance', 'compliance') : tr('Enterprise', 'enterprise')) + (x.worm.retentionSecs ? ', ' + Math.round(x.worm.retentionSecs / 86400) + tr(' Tage', ' days') : '') + ')'"
+    params: { on_match: info }
+
+  - id: files.security.share-acl
+    scope: files
+    severity: medium
+    title: { de: "SMB-Freigaben für Jeden mit Vollzugriff", en: "SMB shares with full access for everyone" }
+    expected: { de: "Kein Vollzugriff für „Jeder“ (Everyone) auf Freigabeebene", en: "No full access for “Everyone” at share level" }
+    description:
+      de: "Bei mindestens einer SMB-Freigabe hat „Jeder“ (Everyone) Vollzugriff auf Freigabeebene. Das ist die Standardeinstellung. Die Zugriffe regeln dann allein die NTFS-Berechtigungen im Dateisystem. Sind diese zu offen, kann jeder zugreifen."
+      en: "At least one SMB share gives “Everyone” full control at share level. That is the default. Access is then governed by the NTFS permissions in the file system alone. If those are too open, anyone can access."
+    recommendation:
+      de: ["Freigabeberechtigungen auf die berechtigten Gruppen einschränken.", "NTFS-Berechtigungen im Windows-Explorer prüfen."]
+      en: ["Restrict share permissions to the authorised groups.", "Check the NTFS permissions in Windows Explorer."]
+    sources: ["v4 files mount-targets (smbProperties.shareACL)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} SMB-Freigaben mit Vollzugriff für „Jeder“", en: "{n} of {total} SMB shares with full access for “Everyone”" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'SMB'; }) : null"
+      match: "x.smb && x.smb.everyoneFull"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: files.security.tls
+    scope: files
+    severity: low
+    info: true
+    title: { de: "TLS für NFS und Verzeichnisdienst", en: "TLS for NFS and directory service" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, ob für NFS (Kerberos-TLS) und die Verbindung zum Verzeichnisdienst TLS eingeschaltet ist."
+      en: "Shows whether TLS is enabled for NFS (Kerberos TLS) and the connection to the directory service."
+    recommendation:
+      de: ["TLS aktivieren, wenn die Clients es unterstützen und die Daten schutzbedürftig sind."]
+      en: ["Enable TLS if the clients support it and the data needs protection."]
+    sources: ["v4 files file-servers/{id}/directory-services (tlsParams)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!f.directory || !f.directory.tls) return { status: 'unknown', reason: tr('TLS-Einstellung nicht lesbar', 'TLS setting not readable') };
+          var t = f.directory.tls;
+          return { status: 'info', value: (t.enabled ? tr('TLS an', 'TLS on') : tr('TLS aus', 'TLS off')) + (t.ktls ? ', Kerberos-TLS' : '') };
+        })()
+
+  - id: files.security.nfs-version
+    scope: files
+    severity: low
+    info: true
+    title: { de: "NFS-Version", en: "NFS version" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die NFS-Version des File Servers. NFSv3 kennt keine Kerberos-Authentifizierung und keine Verschlüsselung, NFSv4 bietet beides."
+      en: "Shows the NFS version of the file server. NFSv3 has no Kerberos authentication and no encryption, NFSv4 offers both."
+    recommendation:
+      de: ["Für neue Anwendungen NFSv4 mit Kerberos bevorzugen, soweit die Clients es unterstützen."]
+      en: ["Prefer NFSv4 with Kerberos for new applications as far as the clients support it."]
+    sources: ["v4 files file-servers/{id}/directory-services (nfsVersion)"]
+    eval:
+      when: "f.shares && f.shares.some(function(s){ return s.protocol === 'NFS'; })"
+      when_reason: { de: "Keine NFS-Freigaben vorhanden", en: "no NFS shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.directory || !f.directory.nfsVersion) return { status: 'unknown', reason: tr('NFS-Version nicht lesbar', 'NFS version not readable') };
+          return { status: 'info', value: f.directory.nfsVersion };
+        })()

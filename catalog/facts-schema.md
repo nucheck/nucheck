@@ -34,13 +34,14 @@ Die Collectors übersetzen API-Varianten in diese Werte, damit Checks unabhängi
 | Variable | Inhalt |
 |---|---|
 | `c` | aktueller Cluster (Scope `cluster`) |
+| `f` | aktueller File Server (Scope `files`); `c` ist dann der Cluster, auf dem er läuft (kann `null` sein) |
 | `pc` | Prism Central (Scope `pc`; bei Scope `cluster` ebenfalls verfügbar, kann `null` sein) |
 | `x` | aktuelles Element bei `entities`-Checks |
 | `p` | effektive Parameter des Checks (nach Overrides) |
 | `env` | Bewertungskontext des Kunden (kein Fakt), z. B. `env.backupSoftware` |
 | `now` | Zeitpunkt der Erfassung (ISO) |
 
-**Hilfsfunktionen:** `vmProtection(vm, cluster)` (Schutzschichten: level NONE|LOCAL|ASYNC|NEARSYNC|SYNC, rpoSecs, policies, plans, pds, metro, backup, paused, replicated = Replikation über Policy oder Legacy-Protection-Domain, policyReplicated = Replikation über eine Policy, nur dafür gibt es Recovery Plans), `protectionText(p)`, `daysSince(iso)`, `daysUntil(iso)`, `verCmp(a, b)` (−1/0/1), `pct(a, b)`, `bytes(n)` (lesbar), `len(x)`, `uniq(list)`, `isEmpty(x)`, `has(obj, "a.b.c")`.
+**Hilfsfunktionen:** `vmProtection(vm, cluster)` (Schutzschichten: level NONE|LOCAL|ASYNC|NEARSYNC|SYNC, rpoSecs, policies, plans, pds, metro, backup (Nachweis je VM: Recovery Points der Backup-Software), backupDeclared (Backup-Software beim Kunden hinterlegt), paused, replicated = Replikation über Policy oder Legacy-Protection-Domain, policyReplicated = Replikation über eine Policy, nur dafür gibt es Recovery Plans), `protectionText(p)`, `daysSince(iso)`, `daysUntil(iso)`, `verCmp(a, b)` (−1/0/1), `pct(a, b)`, `bytes(n)` (lesbar), `len(x)`, `uniq(list)`, `isEmpty(x)`, `has(obj, "a.b.c")`.
 
 ---
 
@@ -50,6 +51,7 @@ schemaVersion: 1
 collectedAt: ISO
 pc: PrismCentral | null        # null bei einzelnem Prism Element
 clusters: [Cluster]
+files: [FileServer] | fehlt       # Nutanix Files, je File Server ein Eintrag; nur mit lizenziertem Modul und Platz (fehlt sonst, [] = keiner vorhanden)
 ```
 
 ## Cluster
@@ -144,6 +146,7 @@ vms: [{ id, name, categoryIds: [str], policyId, powerState: "ON"|"OFF", vcpus, m
         ngt: { installed: bool, enabled: bool (in Prism aktiviert; kann fehlen), version, availableVersion, reachable: bool } | null,
         virtioVersion, isoMounted: bool, bootType: "UEFI"|"LEGACY"|"SECURE_BOOT", vtpm: bool,
         protected: bool, protectionType: "RULE_PROTECTED"|"PD_PROTECTED"|"UNPROTECTED", lastRecoveryPoint, rpoSecs,
+        thirdPartyBackup: { count, last } (Recovery Points der Backup-Software, Name „third_party_backup_snapshot_…“; count 0 = keine; fehlt, wenn die Recovery Points nicht lesbar waren; zählen nicht zu lastRecoveryPoint),
         replicationStatus: "SYNCED"|"OUT_OF_SYNC"|… (nur synchron replizierte VMs, v3), policyCompliance: "COMPLIANT"|… (v3),
         affinityViolation: bool,
         liveMigratable: bool, cpuPassthrough: bool, vcpuHardPinning: bool, memoryOvercommit: bool,
@@ -206,3 +209,45 @@ aiops:    { scenarios: int }
 categories: { userDefined: int, unused: int }
 alerts, ncc, tasksFailed30d                                      # wie Cluster
 ```
+
+## FileServer
+Ein File Server ist eine eigene Einheit (wie ein Cluster), egal ob er eine oder mehrere FSVMs hat. Er zählt einmal gegen die Lizenz.
+```
+id, name, version (afs_version), clusterId, clusterName, isPcManaged: bool, createdAt
+
+lcm: { version, targetVersion, available (neueste verfügbare Version | null), updateAvailable: bool, inventoryFailed: bool }
+                    # LCM-Entität "Core Cluster / File Server" (deviceId = Name des File Servers, clusterExtId = Cluster)
+config: { sizeClass, vcpus, memoryBytes, fsvmCount, tiering: bool, metro: bool, compression: bool, dnsDomain, dnsServers: [str], ntpServers: [str],
+          virtualIp, clientNetwork, storageNetwork, containerName }   # interne API v4.0.a6; fehlt ganz, wenn sie nicht erreichbar ist
+fsvms: [{ id, name, ip, powerState: "ON"|"OFF", vcpus, memoryBytes, cpuPct, memPct (Ø der letzten 2 Stunden), host }]   # id, name, ip, vcpus, memoryBytes aus v4.0.a6; powerState, host, Last aus vmm
+dns: [{ fqdn, ptr (Adresse oder Name des PTR-Eintrags), isVerified: bool }]
+directory: { domain | null (ohne Domäne), preferredDc, protocol, localDomain, nfsDomain, nfsVersion,
+             tls: { enabled: bool, ktls: bool, version } } | null (Verzeichnisdienste nicht lesbar)
+partners: [{ name, type, vendor, serverType, address, connectionStatus: "OK"|"NOT_REACHABLE"|"NOT_TESTED" }]   # enthält auch interne Dienste (Tiering-DB, 127.0.0.1)
+snapshotSchedules: [{ type: "HOURLY"|"DAILY"|"WEEKLY"|"MONTHLY"|…, maxRetentionCount }]
+ransomware: { configured: bool, extensions: [str] }
+antivirus: { servers: [{ name, address, connectionStatus }], policies: [{ id, shareId, enabled: bool, scanOnRead: bool, scanOnWrite: bool, blockAccessOnError: bool }],
+             infectedFiles: [{ shareId, path, threat, quarantined: bool, scannedAt }] }
+notificationPolicies: [{ name, mode: "BLOCK_LIST"|"ALLOW_LIST"|…, extensions: [str], protocols: [str], operations: [str], allShares: bool }]
+replication: { policies: [{ id, name, type, status: "ENABLED"|"DISABLED"|"PARTIALLY_ENABLED" }] (nur Richtlinien, die diesen File Server nennen), jobs: [{ policyId, status, startedAt, endedAt, filesFailed }] (jeweils der neueste je Richtlinie),
+               pairs: [{ status, peerStatus }] }
+tiering: { configurations: int, objectStoreProfiles: int }
+recommendations: int
+alerts: [{ title, severity, createdAt, lastOccurredAt, acknowledged: bool, kbArticles: [str] }]   # offene Alarme mit sourceEntity.type = file_server und extId = id
+stats:  { usedBytes, capacityBytes, usedPct, clusterAvailableBytes, physicalUsedBytes, snapshotBytes, tieredBytes, files, connections,
+          latencyReadUs, latencyWriteUs, latencyMetadataUs, iops, throughputBps }
+series: { days: ["YYYY-MM-DD"], connections, files, latencyUs: [Zahl|null] }   # nur für die optionalen Diagramme
+
+shares: [{ id, name, protocol: "SMB"|"NFS", secondaryProtocol, type: "STANDARD"|"DISTRIBUTED"|…, workload, state, status, markedForDeletion: bool,
+           path, readOnly: bool, maxSizeBytes (0 = ohne Limit), compression: bool, previousVersions: bool, longNames: bool,
+           worm: { type: "SHARE_LEVEL"|…, retentionSecs, cooloffSecs, compliance: bool, legalHold: bool } | null (kein WORM: `wormSpec` fehlt in der Antwort),
+           smb: { abe: bool, ca: bool, encryption: bool, aclEntries: int, everyoneFull: bool } | null (nur SMB; Namen und SIDs der Berechtigten werden nicht übernommen),
+           nfs: { access, squash, auth, tls, v4Acl: bool, anonymousUid, anonymousGid } | null (nur NFS),
+           usedBytes, physicalUsedBytes, snapshotBytes, tieredBytes, files, usedPct (nur mit Limit, sonst fehlt),
+           snapshots: { count, newest, oldest, totalBytes, reclaimableBytes },
+           quotas: { defaultBytes (0 = ohne Limit), defaultEnforcement, entries: [{ principalType, sizeBytes, enforcement: "SOFT"|"HARD" }] } | null (nicht lesbar) }]
+```
+**Statistikwerte:** Die Statistik-API liefert Reihen im Fünf-Minuten-Raster, der Speicher aber nur alle zehn Minuten; der Wert dazwischen ist `-1` (nicht geliefert). Der Collector fragt ein Fenster von 2 Stunden ab und nimmt je Kennzahl den **neuesten Wert ≥ 0**. Gibt es keinen, fehlt der Fakt („nicht prüfbar“), er wird nie zu 0.
+**Kapazität:** `capacityBytes` ist die Größe des File Servers selbst (v4.0.a6 `sizeGiBytes`; ohne diese Quelle `fsUsedSpaceBytes` + `freeSpaceBytes`), `usedBytes` der belegte Teil (`fsUsedSpaceBytes`) und `usedPct` daraus. `clusterAvailableBytes` ist `totalAvailableSpaceBytes` (Platz des Clusters, kein Füllstand des File Servers).
+**Quotas:** `entries` enthält nur Einträge, die nicht `_default` heißen; der Standardeintrag steht in `defaultBytes` und `defaultEnforcement`.
+**Platzhalter:** Fehlt ein Teil (zum Beispiel `antivirus` ohne Antivirus-Server), ist er `[]` bzw. `{ servers: [], … }`, wenn die Quelle lesbar war, und fehlt ganz, wenn sie nicht lesbar war.

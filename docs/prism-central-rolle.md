@@ -27,6 +27,10 @@ Der Health Check und der Collector melden sich mit **einem Benutzer** an Prism C
 
 **Wichtig zur Sicherheit:** Prism Central trennt Lesen und Auslösen bei diesen Jobs nicht. Die Berechtigungen machen die Jobs lesbar, **erlauben dem Konto technisch aber auch, einen Test-Failover, Failover oder eine Migration zu starten**. Der Health Check und der Collector tun das nie (sie lesen nur). Wer das Risiko für das Konto nicht tragen will, nimmt nur die erste Gruppe (dann fehlt `lastJobStatus`) oder lässt die Zusatzrolle ganz weg und nimmt die Einschränkung in der Zeile „Nur Prism Viewer“ in Kauf. Die Zusatzrolle muss **zusätzlich** zu Prism Viewer zugeordnet sein: eine eigene Rolle allein, auch mit allen lesenden Berechtigungen, wird für die Aufrufe an die Cluster abgelehnt.
 
+## Nutanix Files
+
+Für die Prüfungen von Nutanix Files (Modul Files) genügt **Prism Viewer**: Die File Server, Freigaben, Statistiken, Quotas, Verzeichnisdienst und Alarme sind lesbar. Es sind keine zusätzlichen Berechtigungen nötig. Ein Dauer-Collector sammelt die File Server eines Prism Central mit; welche davon ausgewertet werden, entscheidet die Lizenz bei der Zentrale (Anzahl der File Server).
+
 ## Was mit nur Prism Viewer fehlt
 
 Diese Daten kommen **ausschließlich mit Super Admin**. Mit Prism Viewer (auch mit der Zusatzrolle) erscheinen die Prüfungen als „nicht prüfbar mit Prism Viewer (gewollt)“, und im Reiter „Quellen“ steht ein 403 an Prism Element.

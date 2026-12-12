@@ -77,6 +77,8 @@ checks:
       when: "!isCE(c)"
       when_reason: { de: "Community Edition: keine IPMI/BMC-Schnittstelle", en: "Community Edition: no IPMI/BMC interface" }
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.hosts && c.hosts.some(function(h){ return h.ipmiIp !== null && h.ipmiIp !== undefined; }) ? c.hosts : null"
       match: "!x.ipmiIp"
       label: "x.name"
@@ -124,6 +126,8 @@ checks:
     sources: ["v4:clustermgmt hosts bootTimeUsecs"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.hosts && c.hosts.some(function(h){ return h.bootTime; }) ? c.hosts.filter(function(h){ return h.bootTime; }) : null"
       match: "daysSince(x.bootTime) > p.x_max_days"
       display: "(function(){ var l = c.hosts.filter(function(h){ return h.bootTime; }); var n = l.filter(function(h){ return daysSince(h.bootTime) > p.x_max_days; }).length, top = null; l.forEach(function(h){ if (top === null || h.bootTime < top.bootTime) top = h; }); return n + tr(' von ', ' of ') + l.length + (top ? tr(' (längste Laufzeit: ', ' (longest uptime: ') + daysSince(top.bootTime) + (daysSince(top.bootTime) === 1 ? tr(' Tag, ', ' day, ') : tr(' Tage, ', ' days, ')) + top.name + ')' : ''); })()"

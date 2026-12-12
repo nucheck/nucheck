@@ -12,9 +12,12 @@ The health check can be used without a license for **one Prism Central and one P
 | Prism Central | one | the number the license names, in steps of one |
 | Prism Element (a monitored cluster) | one | the number the license names, in steps of one |
 | Additional modules Flow, Files, Objects | not included | the modules the license names, each one separately |
+| File servers (Nutanix Files, Files module) | none | the number the license names, in steps of one; unlimited with a service provider license |
 | Service provider mode (several customers, receiver for collectors) | not available | with a service provider license, unlimited there and with all modules |
 
 A **Prism Element** is a monitored cluster, whether it is registered at a Prism Central or connected on its own. The Prism Central itself does not count as a Prism Element. The additional modules do **not** change the number of Prism Centrals and Prism Elements: a license with modules only leaves it at one Prism Central and one Prism Element.
+
+A **file server** is a Nutanix Files server of a Prism Central, however many file server VMs it has, and counts once. The Files module has **no free place**: the license names the number of file servers together with the module. Without the module or without a number no file server is evaluated or shown, not even without a license.
 
 The checks of a module without a license are **not executed**. They appear neither in the results nor in the report.
 
@@ -33,6 +36,8 @@ The vendor issues the license. It names the licensee, the number of Prism Centra
 A Prism Central can manage several clusters. The health check monitors as many of them as Prism Elements are allowed (one without a license). After the connection test the first clusters stay on and the others are off. You can choose which clusters are monitored: switch an active one off, then another one can be switched on. The Prism Central itself is always included.
 
 A single Prism Element is an environment with exactly one cluster and counts as one Prism Element.
+
+File servers behave the same way: after the connection test the first file servers stay on, as many as the license allows, and the others are off. Switch an active one off, then another one can be switched on. New places from a license with a higher number do not switch file servers on by themselves.
 
 ## 4. When the license runs out
 

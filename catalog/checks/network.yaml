@@ -87,6 +87,8 @@ checks:
       when: "!isCE(c)"
       when_reason: { de: "Community Edition (verschachtelt): keine physischen Uplinks", en: "Community Edition (nested): no physical uplinks" }
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.network.vswitches"
       match: "x.hasDeploymentError || x.hasUpdateInProgress || ['ACTIVE_BACKUP','BALANCE_SLB','BALANCE_TCP'].indexOf(String(x.bondMode).toUpperCase()) < 0"
       label: "(function(){ var up = (c.network.hostNics || []).filter(function(n){ return n.isUplink; }); var hosts = uniq(up.map(function(n){ return n.host; })); var per = hosts.length ? Math.round(up.length / hosts.length * 10) / 10 : null; return x.name + ' (' + x.bondMode + (String(x.bondMode).toUpperCase() === 'NONE' && per !== null && per <= 1 ? tr(' – kein Bond, nur 1 Uplink je Host: keine NIC-Redundanz', ' – no bond, only 1 uplink per host: no NIC redundancy') : '') + (x.hasDeploymentError ? tr(', Deployment-Fehler', ', deployment errors') : '') + ')'; })()"
@@ -134,6 +136,8 @@ checks:
     sources: ["v4:clustermgmt host-nics (interfaceStatus, linkSpeedInKbps)"]
     eval:
       type: entities
+      key: "x.host + ' ' + x.name"
+      exclude_param: x_exclude
       source: "c.network.hostNics.filter(function(n){ return n.isUplink; })"
       match: "x.status !== 'UP' || (x.linkSpeedKbps && x.linkSpeedKbps < p.x_min_speed_kbps)"
       label: "x.host + ' ' + x.name + ' (' + (x.status !== 'UP' ? 'DOWN' : (x.linkSpeedKbps / 1000000) + ' Gbit/s') + ')'"
@@ -193,6 +197,8 @@ checks:
     sources: ["v4:networking subnets.ipUsage"]
     eval:
       type: entities
+      key: "x.name"
+      exclude_param: x_exclude
       source: "c.network.subnets.filter(function(s){ return s.ipamEnabled; })"
       match: "x.ipUsagePct >= p.x_warn_pct"
       label: "x.name + ' (VLAN ' + x.vlanId + ', ' + x.ipUsagePct + ' %)'"
@@ -212,13 +218,21 @@ checks:
     sources: ["v4:networking subnets", "v2 networks"]
     eval:
       type: status
+      key: "x.name"
+      exclude_param: x_exclude
       status: >-
         (function(){
           if (!c.network || !c.network.subnets) return { status: 'unknown', reason: tr('keine Subnetz-Daten', 'no subnet data') };
-          var by = {};
-          c.network.subnets.forEach(function(s){ if (s.type !== 'VLAN') return; var k = (s.vswitch || '') + '|' + s.vlanId; (by[k] = by[k] || []).push(s.name); });
-          var dup = Object.keys(by).filter(function(k){ return by[k].length > 1; }).map(function(k){ return 'VLAN ' + k.split('|')[1] + ': ' + by[k].join(', '); });
-          return { status: dup.length ? 'warn' : 'ok', value: dup.length ? dup.join('; ') : tr('keine', 'none'), affected: dup };
+          var group = function(l){ var by = {}; l.forEach(function(s){ if (s.type !== 'VLAN') return; var k = (s.vswitch || '') + '|' + s.vlanId; (by[k] = by[k] || []).push(s.name); }); return by; };
+          var kept = c.network.subnets.filter(function(s){ return !nameListed(p.x_exclude, s.name); });
+          var by = group(kept), full = group(c.network.subnets);
+          var excluded = [];
+          Object.keys(full).forEach(function(k){ if (full[k].length > 1) full[k].forEach(function(n){ if (nameListed(p.x_exclude, n)) excluded.push(n); }); });
+          var dup = Object.keys(by).filter(function(k){ return by[k].length > 1; });
+          var keys = [], aff = [];
+          var txt = [];
+          dup.forEach(function(k){ txt.push('VLAN ' + k.split('|')[1] + ': ' + by[k].join(', ')); by[k].forEach(function(n){ keys.push(n); aff.push(n + ' (VLAN ' + k.split('|')[1] + ')'); }); });
+          return { status: dup.length ? 'warn' : 'ok', value: dup.length ? txt.join('; ') : tr('keine', 'none'), affected: aff, affectedKeys: keys, excluded: excluded };
         })()
 
   - id: net.backplane-segmentation

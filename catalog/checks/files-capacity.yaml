@@ -1,0 +1,276 @@
+# Nutanix Files: Kapazität und Freigaben (Scope files, je File Server). Format siehe files-health.yaml.
+# Füllstände: Größe des File Servers aus der internen API (sonst belegt + frei), je Freigabe belegt gegen das Limit der Freigabe.
+
+category: files-capacity
+module: files
+checks:
+  - id: files.capacity.fs-usage
+    scope: files
+    severity: high
+    title: { de: "Füllstand des File Servers", en: "File server fill level" }
+    expected: { de: "Belegung höchstens 80 % der Größe des File Servers", en: "Usage at most 80 % of the file server size" }
+    description:
+      de: "Der File Server ist zu einem hohen Teil belegt. Ist er voll, schlagen Schreibzugriffe auf allen Freigaben fehl. Die Größe des File Servers lässt sich im Betrieb erweitern, solange der Cluster Platz hat."
+      en: "The file server is largely full. When it is full, writes fail on all shares. The size of the file server can be extended during operation as long as the cluster has space."
+    recommendation:
+      de: ["Die Größe des File Servers in Files erhöhen und den freien Platz im Cluster prüfen.", "Alte Daten archivieren oder Smart Tiering verwenden."]
+      en: ["Increase the size of the file server in Files and check the free space of the cluster.", "Archive old data or use Smart Tiering."]
+    sources: ["v4 files stats/file-servers (fsUsedSpaceBytes, freeSpaceBytes)", "v4.0.a6 files file-servers (sizeGiBytes)"]
+    eval:
+      type: value
+      value: "f.stats ? f.stats.usedPct : null"
+      display: "f.stats && f.stats.usedPct !== undefined ? f.stats.usedPct + ' % (' + bytes(f.stats.usedBytes) + ' / ' + bytes(f.stats.capacityBytes) + ')' : null"
+      unit: "%"
+    params: { warn_above: 80, crit_above: 90 }
+
+  - id: files.capacity.share-usage
+    scope: files
+    severity: high
+    title: { de: "Füllstand der Freigaben", en: "Share fill level" }
+    expected: { de: "Keine Freigabe über 80 % ihres Limits", en: "No share above 80 % of its limit" }
+    description:
+      de: "Mindestens eine Freigabe ist zu einem hohen Teil ihres Größenlimits belegt. Ist das Limit erreicht, schlagen Schreibzugriffe auf diese Freigabe fehl. Freigaben ohne Limit werden hier nicht bewertet."
+      en: "At least one share is largely full against its size limit. When the limit is reached, writes to this share fail. Shares without a limit are not evaluated here."
+    recommendation:
+      de: ["Das Größenlimit der Freigabe erhöhen oder Daten aufräumen und archivieren."]
+      en: ["Increase the size limit of the share or clean up and archive data."]
+    sources: ["v4 files stats/file-servers/{id}/mount-targets (usedBytes)", "v4 files mount-targets (maxSizeGB)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben mit Limit über der Warnschwelle", en: "{n} of {total} shares with a limit above the warning threshold" }
+      source: "(function(){ if (!f.shares) return null; var l = f.shares.filter(function(s){ return s.maxSizeBytes > 0; }); if (l.length && !l.some(function(s){ return s.usedPct !== undefined; })) return null; return l; })()"
+      match: "x.usedPct !== undefined && x.usedPct >= p.x_warn_pct"
+      crit_match: "x.usedPct >= p.x_crit_pct"
+      label: "x.name + ' (' + x.usedPct + ' %)'"
+      missing_reason: { de: "Belegung der Freigaben nicht lesbar", en: "share usage not readable" }
+    params: { on_match: warn, x_warn_pct: 80, x_crit_pct: 90 }
+
+  - id: files.capacity.snapshot-space
+    scope: files
+    severity: low
+    title: { de: "Platz der Snapshots", en: "Snapshot space" }
+    expected: { de: "Snapshots belegen höchstens 50 % des belegten Platzes", en: "Snapshots use at most 50 % of the used space" }
+    description:
+      de: "Snapshots belegen einen großen Anteil des belegten Platzes. Das deutet auf lange Aufbewahrung, häufig geänderte Daten oder vergessene Snapshots hin."
+      en: "Snapshots use a large share of the used space. That points to long retention, frequently changed data or forgotten snapshots."
+    recommendation:
+      de: ["Aufbewahrungszeiten der Zeitpläne und manuelle Snapshots prüfen und nicht mehr benötigte löschen."]
+      en: ["Check the retention of the schedules and manual snapshots and delete those no longer needed."]
+    sources: ["v4 files stats/file-servers (snapshotUsedBytes, totalPhysicalUsedBytes)"]
+    eval:
+      type: value
+      value: "f.stats && f.stats.snapshotBytes !== undefined && f.stats.physicalUsedBytes ? pct(f.stats.snapshotBytes, f.stats.physicalUsedBytes) : null"
+      display: "f.stats && f.stats.physicalUsedBytes ? pct(f.stats.snapshotBytes, f.stats.physicalUsedBytes) + ' % (' + bytes(f.stats.snapshotBytes) + ')' : null"
+      unit: "%"
+    params: { warn_above: 50 }
+
+  - id: files.capacity.quota-configured
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Quotas der Freigaben", en: "Share quotas" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt, bei wie vielen Freigaben Benutzer- oder Gruppenquotas oder ein Standardlimit je Benutzer eingerichtet sind. Quotas begrenzen den Platz einzelner Benutzer. Sie sind nur mit Benutzerverwaltung (Domäne) möglich."
+      en: "Shows how many shares have user or group quotas or a default limit per user. Quotas limit the space of single users. They are only possible with user management (domain)."
+    recommendation:
+      de: ["Für Freigaben mit Benutzerdaten (Home-Verzeichnisse) Quotas einrichten, damit einzelne Benutzer nicht den ganzen Platz belegen."]
+      en: ["Set up quotas for shares with user data (home directories) so single users cannot fill all the space."]
+    sources: ["v4 files mount-targets/{id}/quota-policies"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!f.shares) return { status: 'unknown', reason: tr('Freigaben nicht lesbar', 'shares not readable') };
+          var l = f.shares.filter(function(s){ return s.quotas; });
+          if (!l.length) return { status: 'unknown', reason: tr('Quotas nicht lesbar', 'quotas not readable') };
+          var n = l.filter(function(s){ return s.quotas.entries.length > 0 || s.quotas.defaultBytes > 0; });
+          return { status: 'info', value: tr('Quota bei ', 'Quota on ') + n.length + tr(' von ', ' of ') + l.length + tr(' Freigaben eingerichtet', ' shares configured'), affected: n.map(function(s){ return s.name; }) };
+        })()
+
+  - id: files.capacity.quota
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Standard-Quota ohne Limit", en: "Default quota without limit" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Freigaben, bei denen die Standard-Quota je Benutzer kein Limit hat (0 = unbegrenzt). Jeder Benutzer kann dort beliebig viel Platz belegen."
+      en: "Shows shares where the default quota per user has no limit (0 = unlimited). Any user can use any amount of space there."
+    recommendation:
+      de: ["Bei Freigaben mit Benutzerdaten ein Standardlimit je Benutzer festlegen."]
+      en: ["Set a default limit per user for shares with user data."]
+    sources: ["v4 files mount-targets/{id}/quota-policies (_default)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben ohne Standard-Quota", en: "{n} of {total} shares without a default quota" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.quotas; }) : null"
+      match: "x.quotas.defaultBytes === 0"
+      label: "x.name"
+      missing_reason: { de: "Freigaben nicht lesbar", en: "shares not readable" }
+    params: { on_match: info }
+
+  - id: files.capacity.share-state
+    scope: files
+    severity: high
+    title: { de: "Zustand der Freigaben", en: "Share state" }
+    expected: { de: "Alle Freigaben online und nicht zum Löschen markiert", en: "All shares online and not marked for deletion" }
+    description:
+      de: "Mindestens eine Freigabe ist nicht online oder zum Löschen markiert. Clients erreichen sie dann nicht."
+      en: "At least one share is not online or is marked for deletion. Clients then cannot reach it."
+    recommendation:
+      de: ["Zustand der Freigabe in Files prüfen und die Ursache beheben.", "Zum Löschen markierte Freigaben prüfen, ob die Löschung gewollt ist."]
+      en: ["Check the state of the share in Files and fix the cause.", "Check whether the deletion of shares marked for deletion is wanted."]
+    sources: ["v4 files mount-targets (state, statusType, isMarkedForDeletion)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} Freigaben online", en: "{ok} of {total} shares online" }
+      source: "f.shares"
+      match: "(x.state && x.state !== 'ONLINE') || x.markedForDeletion === true || x.status === 'UNAVAILABLE'"
+      label: "x.name + (x.markedForDeletion ? tr(' (zum Löschen markiert)', ' (marked for deletion)') : ' (' + (x.state || x.status) + ')')"
+    params: { on_match: warn }
+
+  - id: files.capacity.share-limit
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Freigaben ohne Größenlimit", en: "Shares without size limit" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Freigaben ohne Größenlimit. Eine solche Freigabe kann den ganzen File Server füllen und damit alle anderen Freigaben blockieren."
+      en: "Shows shares without a size limit. Such a share can fill the whole file server and block all other shares."
+    recommendation:
+      de: ["Für Freigaben ein Größenlimit setzen, vor allem bei vielen Freigaben auf einem File Server."]
+      en: ["Set a size limit for shares, especially with many shares on one file server."]
+    sources: ["v4 files mount-targets (maxSizeGB)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben ohne Größenlimit", en: "{n} of {total} shares without a size limit" }
+      source: "f.shares"
+      match: "!(x.maxSizeBytes > 0)"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: files.capacity.shares-per-fs
+    scope: files
+    severity: medium
+    unverified: true
+    title: { de: "Freigaben je File Server", en: "Shares per file server" }
+    expected: { de: "Weniger als 80 % der maximalen Anzahl Freigaben", en: "Less than 80 % of the maximum number of shares" }
+    description:
+      de: "Die Anzahl der Freigaben nähert sich dem von Nutanix unterstützten Maximum je File Server oder hat es erreicht. Die Grenzwerte stammen aus den Konfigurations-Maximums für Files (Referenzdaten)."
+      en: "The number of shares is close to or at the maximum Nutanix supports per file server. The limits come from the configuration maximums for Files (reference data)."
+    recommendation:
+      de: ["Freigaben auf einen weiteren File Server verteilen oder zusammenlegen (verteilte Freigaben)."]
+      en: ["Distribute shares to another file server or merge them (distributed shares)."]
+    sources: ["Nutanix portal: Configuration Maximums (Files)", "v4 files mount-targets"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = cmFiles(f);
+          if (!m) return { status: 'unknown', reason: cmWhy('files', m, 'Files ' + f.version) };
+          if (!f.shares) return { status: 'unknown', reason: tr('Freigaben nicht lesbar', 'shares not readable') };
+          var l = cmFind(m, ['shares']);
+          if (!l) return { status: 'unknown', reason: cmWhy('files', { }, 'Files ' + f.version) };
+          return limitStatus(f.shares.length, l.value, p, m, l.name);
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: files.capacity.empty-shares
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Leere Freigaben", en: "Empty shares" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Freigaben ohne Dateien. Ungenutzte Freigaben sind Altlasten, die Verwaltung und Angriffsfläche vergrößern."
+      en: "Shows shares without files. Unused shares are leftovers that increase administration and attack surface."
+    recommendation:
+      de: ["Prüfen, ob die Freigaben noch gebraucht werden, und nicht benötigte löschen."]
+      en: ["Check whether the shares are still needed and delete those that are not."]
+    sources: ["v4 files stats/file-servers/{id}/mount-targets (numberOfFiles)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben ohne Dateien", en: "{n} of {total} shares without files" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.files !== undefined; }) : null"
+      match: "x.files === 0"
+      label: "x.name"
+      missing_reason: { de: "Dateianzahl der Freigaben nicht lesbar", en: "file count of the shares not readable" }
+    params: { on_match: info }
+
+  - id: files.capacity.latency
+    scope: files
+    severity: medium
+    title: { de: "Latenz der Dateizugriffe", en: "File access latency" }
+    expected: { de: "Mittlere Latenz höchstens 10 ms", en: "Average latency at most 10 ms" }
+    description:
+      de: "Die mittlere Latenz beim Lesen oder Schreiben ist hoch. Benutzer merken das an zähen Zugriffen. Ursachen sind überlastete FSVMs, ein ausgelasteter Cluster oder das Netzwerk."
+      en: "The average latency for reads or writes is high. Users notice it as sluggish access. Causes are overloaded FSVMs, a busy cluster or the network."
+    recommendation:
+      de: ["Last der FSVMs und des Clusters prüfen, Ressourcen der FSVMs erhöhen oder FSVMs hinzufügen.", "Netzwerk zwischen Clients und File Server prüfen."]
+      en: ["Check the load of the FSVMs and the cluster, increase the resources of the FSVMs or add FSVMs.", "Check the network between clients and file server."]
+    sources: ["v4 files stats/file-servers (readLatencyUs, writeLatencyUs)"]
+    eval:
+      type: value
+      value: "f.stats && (f.stats.latencyReadUs !== undefined || f.stats.latencyWriteUs !== undefined) ? Math.round(Math.max(f.stats.latencyReadUs || 0, f.stats.latencyWriteUs || 0) / 100) / 10 : null"
+      unit: "ms"
+    params: { warn_above: 10, crit_above: 50 }
+
+  - id: files.capacity.connections
+    scope: files
+    severity: medium
+    unverified: true
+    title: { de: "Verbindungen je FSVM", en: "Connections per FSVM" }
+    expected: { de: "Weniger als 80 % der maximalen Verbindungen je FSVM", en: "Less than 80 % of the maximum connections per FSVM" }
+    description:
+      de: "Die Anzahl gleichzeitiger Verbindungen je FSVM nähert sich dem unterstützten Maximum. Weitere Clients werden dann abgewiesen oder verlangsamt. Der Grenzwert stammt aus den Konfigurations-Maximums für Files (Referenzdaten)."
+      en: "The number of concurrent connections per FSVM is close to the supported maximum. Further clients are then rejected or slowed down. The limit comes from the configuration maximums for Files (reference data)."
+    recommendation:
+      de: ["FSVMs hinzufügen (Scale-out) oder ihre Ressourcen erhöhen."]
+      en: ["Add FSVMs (scale out) or increase their resources."]
+    sources: ["Nutanix portal: Configuration Maximums (Files)", "v4 files stats/file-servers (numberOfConnections)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = cmFiles(f);
+          if (!m) return { status: 'unknown', reason: cmWhy('files', m, 'Files ' + f.version) };
+          var n = f.fsvms ? f.fsvms.length : (f.config && f.config.fsvmCount ? f.config.fsvmCount : 0);
+          if (!n || !f.stats || f.stats.connections === undefined) return { status: 'unknown', reason: tr('Verbindungen oder Anzahl der FSVMs nicht lesbar', 'connections or number of FSVMs not readable') };
+          var l = cmFind(m, ['connections']);
+          if (!l) return { status: 'unknown', reason: cmWhy('files', { }, 'Files ' + f.version) };
+          return limitStatus(Math.round(f.stats.connections / n), l.value, p, m, l.name);
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
+
+  - id: files.capacity.compression
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Kompression der Freigaben", en: "Share compression" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Freigaben ohne Kompression. Kompression spart bei den meisten Daten Platz und kostet wenig Leistung."
+      en: "Shows shares without compression. Compression saves space for most data at little cost in performance."
+    recommendation:
+      de: ["Kompression aktivieren, außer bei bereits komprimierten Daten (Medien, Archive)."]
+      en: ["Enable compression except for data that is already compressed (media, archives)."]
+    sources: ["v4 files mount-targets (isCompressionEnabled)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Freigaben ohne Kompression", en: "{n} of {total} shares without compression" }
+      source: "f.shares"
+      match: "x.compression === false"
+      label: "x.name"
+    params: { on_match: info }

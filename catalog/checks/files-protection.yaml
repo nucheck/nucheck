@@ -1,0 +1,163 @@
+# Nutanix Files: Datensicherung (Scope files, je File Server). Format siehe files-health.yaml.
+
+category: files-protection
+module: files
+checks:
+  - id: files.protection.snapshot-schedule
+    scope: files
+    severity: high
+    title: { de: "Snapshot-Zeitplan", en: "Snapshot schedule" }
+    expected: { de: "Mindestens ein Snapshot-Zeitplan eingerichtet", en: "At least one snapshot schedule configured" }
+    description:
+      de: "Der File Server hat Freigaben, aber keinen Snapshot-Zeitplan. Ohne Snapshots gibt es keine schnelle Wiederherstellung gelöschter oder veränderter Dateien (Self Service Restore) und keinen Schutz gegen versehentliches Löschen."
+      en: "The file server has shares but no snapshot schedule. Without snapshots there is no quick restore of deleted or changed files (self service restore) and no protection against accidental deletion."
+    recommendation:
+      de: ["Einen Snapshot-Zeitplan einrichten (zum Beispiel stündlich, täglich, wöchentlich mit passender Aufbewahrung).", "Snapshots ersetzen kein Backup auf ein anderes System."]
+      en: ["Set up a snapshot schedule (for example hourly, daily, weekly with suitable retention).", "Snapshots are no replacement for a backup to another system."]
+    sources: ["v4 files file-servers/{id}/snapshot-schedules"]
+    eval:
+      when: "f.shares && f.shares.length > 0"
+      when_reason: { de: "Keine Freigaben vorhanden", en: "no shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.snapshotSchedules) return { status: 'unknown', reason: tr('Zeitpläne nicht lesbar', 'schedules not readable') };
+          return { status: f.snapshotSchedules.length > 0 ? 'ok' : 'warn', value: f.snapshotSchedules.map(function(s){ return s.type + (s.maxRetentionCount ? ' (' + s.maxRetentionCount + ')' : ''); }).join(', ') || tr('keiner', 'none') };
+        })()
+
+  - id: files.protection.snapshot-fresh
+    scope: files
+    severity: medium
+    title: { de: "Aktualität der Snapshots", en: "Snapshot freshness" }
+    expected: { de: "Der Snapshot-Zeitplan läuft: Der neueste Snapshot jeder Freigabe mit Snapshots ist nicht älter als vom Zeitplan erwartet", en: "The snapshot schedule is running: the newest snapshot of every share with snapshots is not older than the schedule suggests" }
+    description:
+      de: "Prüft, ob der Snapshot-Zeitplan tatsächlich läuft. Hat eine Freigabe Snapshots, aber der neueste ist älter, als es der häufigste Zeitplan erwarten lässt, bleiben Snapshots aus (Warnung). Freigaben ganz ohne Snapshot werden nur als Hinweis genannt: Das kann gewollt sein (zum Beispiel Freigaben für temporäre Daten); ob überhaupt ein Zeitplan besteht, prüft „Snapshot-Zeitplan“. Freigaben, für die bewusst keine Snapshots erstellt werden, lassen sich über „x_exclude_shares“ (Namen, durch Komma getrennt, * als Platzhalter) in einer Anpassung je Umgebung oder File Server ausnehmen, im Ergebnis auch per Häkchen."
+      en: "Checks whether the snapshot schedule is really running. If a share has snapshots but the newest is older than the most frequent schedule suggests, snapshots are missing (warning). Shares without any snapshot are only mentioned as a hint: that can be intended (for example shares for temporary data); whether a schedule exists at all is checked by “Snapshot schedule”. Shares for which no snapshots are made on purpose can be excluded with “x_exclude_shares” (names separated by commas, * as wildcard) in an override per environment or file server, in the result also by tick box."
+    recommendation:
+      de: ["Bei veralteten Snapshots: Zeitplan und Aufgaben (Tasks) prüfen, Alarme des File Servers auswerten.", "Bei Freigaben ohne Snapshot prüfen, ob das gewollt ist, sonst vom Zeitplan erfassen lassen."]
+      en: ["For outdated snapshots: check the schedule and the tasks, evaluate the alerts of the file server.", "For shares without a snapshot check whether that is intended, otherwise have them covered by the schedule."]
+    sources: ["v4 files mount-targets/{id}/snapshots", "v4 files snapshot-schedules"]
+    eval:
+      when: "f.snapshotSchedules && f.snapshotSchedules.length > 0"
+      when_reason: { de: "Kein Snapshot-Zeitplan eingerichtet", en: "no snapshot schedule configured" }
+      type: status
+      key: "x.name"
+      exclude_param: x_exclude_shares
+      status: >-
+        (function(){
+          var all = f.shares ? f.shares.filter(function(s){ return s.snapshots; }) : null;
+          if (!all) return { status: 'unknown', reason: tr('Snapshots der Freigaben nicht lesbar', 'snapshots of the shares not readable') };
+          var l = all.filter(function(s){ return !nameListed(p.x_exclude_shares, s.name); });
+          var lim0 = filesSnapshotLimitDays(f.snapshotSchedules);
+          var excluded = all.filter(function(s){ return nameListed(p.x_exclude_shares, s.name) && (!s.snapshots.newest || daysSince(s.snapshots.newest) > lim0); }).map(function(s){ return s.name; });
+          if (all.length && !l.length) return { status: 'na', excluded: excluded, reason: tr('Alle Freigaben sind von der Prüfung ausgenommen', 'all shares are excluded from the check') };
+          var lim = filesSnapshotLimitDays(f.snapshotSchedules);
+          var stale = [], none = [], keys = [], skeys = [], fresh = 0;
+          l.forEach(function(s){
+            if (!s.snapshots.newest) { none.push(s.name + tr(' (kein Snapshot)', ' (no snapshot)')); keys.push(s.name); return; }
+            var d = daysSince(s.snapshots.newest);
+            if (d > lim) { stale.push(s.name + ' (' + tr('letzter Snapshot vor ', 'last snapshot ') + d + tr(' Tagen', ' days ago') + ')'); skeys.push(s.name); } else fresh++;
+          });
+          var parts = [fresh + tr(' von ', ' of ') + l.length + tr(' Freigaben mit aktuellem Snapshot', ' shares with a current snapshot')];
+          if (stale.length) parts.push(stale.length + tr(' mit veraltetem Snapshot', ' with an outdated snapshot'));
+          if (none.length) parts.push(none.length + tr(' ohne Snapshot', ' without a snapshot'));
+          return { status: stale.length ? 'warn' : (none.length ? 'info' : 'ok'), value: parts.join(', '), affected: stale.concat(none), affectedKeys: skeys.concat(keys), excluded: excluded };
+        })()
+    params: { x_exclude_shares: "" }
+
+  - id: files.protection.previous-versions
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Vorherige Versionen (SMB)", en: "Previous versions (SMB)" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt SMB-Freigaben, bei denen „Vorherige Versionen“ (Self Service Restore) nicht aktiv ist. Benutzer können dann Dateien nicht selbst aus Snapshots wiederherstellen."
+      en: "Shows SMB shares where “previous versions” (self service restore) is not enabled. Users then cannot restore files from snapshots themselves."
+    recommendation:
+      de: ["Vorherige Versionen für SMB-Freigaben aktivieren, wenn Snapshots vorhanden sind."]
+      en: ["Enable previous versions for SMB shares if snapshots exist."]
+    sources: ["v4 files mount-targets (isPreviousVersionEnabled)"]
+    eval:
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "Vorherige Versionen bei {ok} von {total} SMB-Freigaben aktiv", en: "Previous versions enabled on {ok} of {total} SMB shares" }
+      source: "f.shares ? f.shares.filter(function(s){ return s.protocol === 'SMB'; }) : null"
+      match: "x.previousVersions === false"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: files.protection.replication
+    scope: files
+    severity: medium
+    title: { de: "Replikation des File Servers", en: "Replication of the file server" }
+    expected: { de: "Eine Replikationsrichtlinie vorhanden", en: "A replication policy exists" }
+    description:
+      de: "Der File Server hat Freigaben, ist aber in keiner Replikationsrichtlinie genannt. Fällt der Standort aus, gibt es keine Kopie der Daten auf einem anderen File Server."
+      en: "The file server has shares but is not named in any replication policy. If the site fails there is no copy of the data on another file server."
+    recommendation:
+      de: ["Eine Replikationsrichtlinie (Smart DR) auf einen zweiten File Server einrichten.", "Wenn ein Backup-System die Daten sichert, die Entscheidung dokumentieren."]
+      en: ["Set up a replication policy (Smart DR) to a second file server.", "If a backup system protects the data, document the decision."]
+    sources: ["v4 files replication-policies (replicationConfigurations)"]
+    eval:
+      when: "f.shares && f.shares.length > 0"
+      when_reason: { de: "Keine Freigaben vorhanden", en: "no shares present" }
+      type: status
+      status: >-
+        (function(){
+          if (!f.replication) return { status: 'unknown', reason: tr('Replikationsrichtlinien nicht lesbar', 'replication policies not readable') };
+          var n = f.replication.policies.length;
+          return { status: n > 0 ? 'ok' : 'warn', value: n + tr(' Richtlinie(n)', ' policy(ies)') };
+        })()
+    params: {}
+
+  - id: files.protection.replication-state
+    scope: files
+    severity: high
+    title: { de: "Zustand der Replikation", en: "Replication state" }
+    expected: { de: "Richtlinien aktiv, letzter Auftrag ohne Fehler", en: "Policies enabled, last job without errors" }
+    description:
+      de: "Eine Replikationsrichtlinie des File Servers ist ausgeschaltet oder teilweise ausgeschaltet, oder der letzte Replikationsauftrag ist fehlgeschlagen. Die Kopie auf dem Partner ist dann nicht aktuell."
+      en: "A replication policy of the file server is disabled or partly disabled, or the last replication job failed. The copy on the partner is then out of date."
+    recommendation:
+      de: ["Richtlinie und Aufträge in Files prüfen, Fehlermeldung des Auftrags auswerten.", "Netzwerk, Platz und Zustand des Partner-File-Servers prüfen."]
+      en: ["Check the policy and the jobs in Files, evaluate the error message of the job.", "Check network, space and state of the partner file server."]
+    sources: ["v4 files replication-policies", "v4 files operations/replication-jobs"]
+    eval:
+      when: "f.replication && f.replication.policies.length > 0"
+      when_reason: { de: "Keine Replikationsrichtlinie", en: "no replication policy" }
+      type: status
+      status: >-
+        (function(){
+          var bad = [], failed = [];
+          f.replication.policies.forEach(function(x){ if (x.status && x.status !== 'ENABLED') bad.push(x.name || x.id); });
+          f.replication.jobs.forEach(function(j){ if (j.status === 'FAILED') failed.push(j.policyId); });
+          var list = bad.concat(failed.map(function(i){ return i + ' (' + tr('Auftrag fehlgeschlagen', 'job failed') + ')'; }));
+          if (failed.length) return { status: 'crit', value: list.length, affected: list };
+          if (bad.length) return { status: 'warn', value: list.length, affected: list };
+          return { status: 'ok', value: tr('in Ordnung', 'healthy') };
+        })()
+
+  - id: files.protection.tiering
+    scope: files
+    severity: medium
+    unverified: true
+    title: { de: "Tiering-Ziel erreichbar", en: "Tiering target reachable" }
+    expected: { de: "Tiering-Ziel erreichbar, wenn Tiering konfiguriert ist", en: "Tiering target reachable if tiering is configured" }
+    description:
+      de: "Smart Tiering ist konfiguriert, aber ein Partner-Server ist nicht erreichbar. Kalte Daten, die ausgelagert wurden, sind dann nicht lesbar."
+      en: "Smart Tiering is configured but a partner server is not reachable. Cold data that was moved out cannot be read."
+    recommendation:
+      de: ["Erreichbarkeit und Zugangsdaten des Tiering-Ziels (Objektspeicher) prüfen.", "Verbindung in Files testen."]
+      en: ["Check reachability and credentials of the tiering target (object store).", "Test the connection in Files."]
+    sources: ["v4 files tier-configurations, object-store-profiles", "v4 files partner-servers"]
+    eval:
+      when: "f.tiering && (f.tiering.configurations > 0 || f.tiering.objectStoreProfiles > 0)"
+      when_reason: { de: "Tiering nicht konfiguriert", en: "tiering not configured" }
+      type: entities
+      summary: { de: "{ok} von {total} Partner-Servern erreichbar", en: "{ok} of {total} partner servers reachable" }
+      source: "f.partners"
+      match: "x.connectionStatus === 'NOT_REACHABLE'"
+      label: "x.name"
+    params: { on_match: warn }

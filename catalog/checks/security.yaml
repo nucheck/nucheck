@@ -438,6 +438,8 @@ checks:
     sources: ["v4:security stigs"]
     eval:
       type: entities
+      key: "x.ruleId"
+      exclude_param: x_exclude
       source: "c.security.stig.items"
       match: "String(x.status).toUpperCase() === 'APPLICABLE' && /HIGH|MEDIUM/i.test(String(x.severity))"
       crit_match: "/HIGH/i.test(String(x.severity))"
@@ -459,9 +461,15 @@ checks:
     sources: ["v4:security cves"]
     eval:
       type: status
+      key: "x.cveIds[0]"
+      exclude_param: x_exclude
       status: >-
         (function(){
-          var items = c.security.cves.items;
+          var all = c.security.cves.items;
+          var isX = function(x){ return (x.cveIds || []).some(function(i){ return nameListed(p.x_exclude, i); }); };
+          var items = all.filter(function(x){ return !isX(x); });
+          var excluded = [];
+          all.forEach(function(x){ if (isX(x) && !cveStale(x, c)) { var f = cveFixes(x); if (f.aos.length || f.ahv.length) { excluded.push((x.cveIds || [])[0]); } } });
           var stale = items.filter(function(x){ return cveStale(x, c); });
           var cur = items.filter(function(x){ return !cveStale(x, c); });
           var staleVer = stale.length ? stale[0].installedVersion : '';
@@ -484,7 +492,7 @@ checks:
             + (pcOnly.length ? tr('; nur per Prism-Central-Update behebbar: ', '; fixable only by a Prism Central update: ') + pcOnly.length : '')
             + (stale.length ? tr('; nicht gewertet (Scan-Stand veraltet, AOS ', '; not rated (outdated scan, AOS ') + staleVer + tr(' gemeldet): ', ' reported): ') + stale.length : '');
           var affected = fixable.map(function(x){ var f = cveFixes(x); return join(x.cveIds, 3) + ' – ' + x.software + ' ' + x.installedVersion + ' (' + x.severity + tr(', Fix ', ', fix ') + join(f.aos.concat(f.ahv), 2) + ')'; });
-          return { status: !fixable.length ? 'ok' : (crit ? 'crit' : 'warn'), value: value, affected: affected };
+          return { status: !fixable.length ? 'ok' : (crit ? 'crit' : 'warn'), value: value, affected: affected, affectedKeys: fixable.map(function(x){ return (x.cveIds || [])[0]; }), excluded: excluded };
         })()
 
   - id: sec.secure-boot

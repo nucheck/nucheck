@@ -21,12 +21,12 @@ Eine Funktion mit dem Vermerk „Systemhaus“ gibt es nur im Systemhaus-Modus (
 
 ## Prüfen
 
-Der Prüfkatalog enthält 207 Prüfungen in 21 Kategorien, alle zweisprachig. Eine Prüfung bewertet nur, was vorhanden und in Benutzung ist: Wer kein Active Directory nutzt, bekommt dazu keinen Befund.
+Der Prüfkatalog enthält 208 Prüfungen in 21 Kategorien, alle zweisprachig. Eine Prüfung bewertet nur, was vorhanden und in Benutzung ist: Wer kein Active Directory nutzt, bekommt dazu keinen Befund.
 
 | Bereich | Anzahl | Beispiele |
 |---|---|---|
 | Kapazität | 13 | CPU- und RAM-Auslastung, Speicher-Reichweite, Überbuchung, Datenreduktion, Latenz |
-| Datensicherung | 21 | ungeschützte VMs, fehlende externe Kopie, RPO-Verletzung, alte Wiederherstellungspunkte, Replikation, Recovery Plans, Test-Failover, letzter Job je Recovery Plan |
+| Datensicherung | 22 | ungeschützte VMs (auch mit Backup-Nachweis über die Recovery Points der Backup-Software), Aktualität des Backups, fehlende externe Kopie, RPO-Verletzung, alte Wiederherstellungspunkte, Replikation, Recovery Plans, Test-Failover, letzter Job je Recovery Plan |
 | Hardware | 8 | Laufwerke, SSD-Abnutzung, IPMI, einheitliche Hardware, Plattform-EOL |
 | Lizenzierung | 2 | Verstöße und Support-Status je Cluster (Ablauf und Konformität der Lizenzen gehören zu Prism Central) |
 | Grenzen | 6 | Konfigurations-Maximums von AHV und AOS |
@@ -44,7 +44,7 @@ Der Prüfkatalog enthält 207 Prüfungen in 21 Kategorien, alle zweisprachig. Ei
 |---|---|
 | Referenzdaten von Nutanix | Lebenszyklus (EOL/EOS) und Konfigurations-Maximums lädt der Health Check selbst, optional über einen Proxy, oder man lädt sie als CSV hoch ([reference-data.md](reference-data.md)) |
 | Schwellenwerte anpassen | Schwellenwerte und Kritikalität lassen sich überschreiben, je Organisation oder Kunde, Umgebung oder Cluster. Der engste Geltungsbereich gewinnt |
-| VMs von einer Prüfung ausnehmen | Bei „Nutanix Guest Tools (NGT)“ nimmt der Parameter `x_exclude_vms` einzelne VMs aus (Namen, durch Komma getrennt, `*` als Platzhalter), als Überschreibung je Cluster (Standard) oder Umgebung. Im Ergebnis des Checks setzt man dafür Haken bei den betroffenen VMs; „Parameter & Regeln anpassen“ öffnet im Ergebnis das Überschreibungs-Fenster mit vorgewähltem Cluster. Die VMs zählen weder als Abweichung noch in der Gesamtzahl |
+| Einträge von einer Prüfung ausnehmen | Viele Checks mit Einzelergebnissen (VMs, Freigaben, Konten, Netze, Regeln und mehr) lassen einzelne Einträge ausnehmen, zum Beispiel „Nutanix Guest Tools (NGT)“ oder „Aktualität der Snapshots“. Im Ergebnis des Checks werden dafür Haken bei den betroffenen Einträgen gesetzt. Eine **Begründung ist Pflicht**. Die Ausnahme gilt für den Cluster bzw. File Server, die Umgebung, den Kunden oder global; Namen dürfen `*` als Platzhalter enthalten. Unter „Ausgenommen“ im Ergebnis sind die Ausnahmen samt Begründung sichtbar und aufhebbar, unter „Parameter & Regeln anpassen“ als Tabelle bearbeitbar. Ausgenommene Einträge zählen weder als Abweichung noch in der Gesamtzahl. Der Bericht führt sie im Kapitel „Ausnahmen von Prüfungen“ mit Begründung auf |
 | Katalog ansehen | Der Katalog zeigt jede Prüfung mit Beschreibung, Empfehlung, Quellen und Überschreibungen |
 | Lifecycle Manager je Cluster | Quelle der Updates, Auto-Inventory mit Uhrzeit, Auto-Update für NCC und hochgeladene Bundles werden je Cluster gelesen. Was bei einer Dark Site nicht zutrifft (etwa die https-Verbindung bei Direct Upload), wird als „nicht anwendbar“ geführt |
 | Zusatzmodule | Flow, Files und Objects lassen sich einzeln lizenzieren. Ihre Prüfungen laufen nur mit Lizenz |
