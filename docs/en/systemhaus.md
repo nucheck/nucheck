@@ -82,6 +82,7 @@ States in the list: “Overdue” means the planned delivery is 7 days late, “
 |---|---|
 | Change the keys of the receiver | *Settings → Interface for collectors*. Normal change with a 90-day transition, forced change without. Procedure in [betrieb.md](betrieb.md), “Key change of the receiver” |
 | Renew the license | *Settings → License*. Until then the collectors buffer |
+| Check collector versions | Page *Collector versions* in the sidebar: per customer the version of every collector and whether it is older than the receiver. Filters for customer, version and state, search, plus “CSV” and “Copy” including the contact, to write to customers with older collectors. Older collectors keep delivering, only what a newer version collects is missing. Recommendation for customers: update automatically, see [betrieb-collector.md](betrieb-collector.md), “Updating” |
 | Revoke a collector | On the customer page. A revoked collector no longer delivers, the customer sees the reason |
 | Delete a collector | Only waiting, revoked and signed-off ones. An active one has to be revoked first. Health checks from its deliveries are kept |
 | Backup | Back up the volume and the master key separately, see [betrieb.md](betrieb.md), section 6 |

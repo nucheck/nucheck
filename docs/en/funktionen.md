@@ -101,7 +101,7 @@ The collector is a small container of its own for environments the health check 
 | Retry | Failed deliveries are retried with growing pauses (1 minute to 6 hours) |
 | Sign of life | The collector reports daily and on changes, at most every 5 minutes. The receiver shows offline and overdue |
 | Table of contents | The customer sees what was delivered for each delivery, without passwords |
-| Update notice | If the receiver demands a newer version, the collector shows “Update required” |
+| Update notice | If the receiver demands a newer version, the collector shows “Update required”. A newer published version is reported by the collector itself (asks GitHub at every login) as a pop-up; footer “Check for updates” |
 | Hardened container | Unprivileged user, read-only file system, no extra privileges |
 
 ## Service provider

@@ -82,6 +82,7 @@ Zustände in der Liste: „Überfällig“ heißt, dass die geplante Lieferung 7
 |---|---|
 | Schlüssel der Zentrale wechseln | *Einstellungen → Schnittstelle für Collectors*. Normaler Wechsel mit 90 Tagen Übergangszeit, erzwungen ohne. Ablauf in [betrieb.md](betrieb.md), „Schlüsselwechsel der Zentrale“ |
 | Lizenz erneuern | *Einstellungen → Lizenz*. Bis dahin puffern die Collectors |
+| Collector-Versionen prüfen | Seite *Collector-Versionen* in der Seitenleiste: je Kunde die Version jedes Collectors und ob sie älter ist als die Zentrale. Filter nach Kunde, Version und Stand, Suche, dazu „CSV“ und „Kopieren“ mit Ansprechpartner, um Kunden mit älteren Collectors anzuschreiben. Ältere Collectors liefern weiter, es fehlt nur, was erst eine neuere Version sammelt. Empfehlung für Kunden: automatisch aktualisieren, siehe [betrieb-collector.md](betrieb-collector.md), „Aktualisieren“ |
 | Collector sperren | Auf der Kundenseite. Der gesperrte Collector liefert nicht mehr, der Kunde sieht den Grund |
 | Collector löschen | Nur wartende, gesperrte und abgemeldete. Ein aktiver muss erst gesperrt werden. Health Checks aus seinen Lieferungen bleiben |
 | Datensicherung | Volume und Hauptschlüssel getrennt sichern, siehe [betrieb.md](betrieb.md), Abschnitt 6 |

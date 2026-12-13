@@ -101,7 +101,7 @@ Der Collector ist ein eigener, kleiner Container für Umgebungen, die der Health
 | Wiederholung | Fehlgeschlagene Lieferungen werden mit wachsender Pause (1 Minute bis 6 Stunden) wiederholt |
 | Lebenszeichen | Der Collector meldet sich täglich und bei Änderungen, höchstens alle 5 Minuten. Die Zentrale zeigt offline und überfällig |
 | Inhaltsverzeichnis | Der Kunde sieht je Lieferung, was geliefert wurde, ohne Passwörter |
-| Update-Hinweis | Verlangt die Zentrale eine neuere Version, zeigt der Collector „Update nötig“ |
+| Update-Hinweis | Verlangt die Zentrale eine neuere Version, zeigt der Collector „Update nötig“. Eine neuere veröffentlichte Version meldet der Collector selbst (fragt bei jeder Anmeldung GitHub) als Popup; Fußzeile „Nach Updates prüfen“ |
 | Gehärteter Container | Unprivilegierter Benutzer, schreibgeschütztes Dateisystem, keine zusätzlichen Rechte |
 
 ## Systemhaus

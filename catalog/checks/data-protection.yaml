@@ -376,6 +376,8 @@ checks:
     params: { on_match: warn, x_warn_factor: 2, x_crit_factor: 4 }
   - id: dp.backup-fresh
     scope: cluster
+    collector_since: "0.1.13"
+    collector_data: backup
     severity: medium
     title: { de: "Aktualität des Backups (Backup-Software)", en: "Backup freshness (backup software)" }
     expected: { de: "Der neueste Backup jeder gesicherten VM ist nicht älter als 8 Tage", en: "The newest backup of every backed-up VM is not older than 8 days" }

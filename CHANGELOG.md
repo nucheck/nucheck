@@ -4,6 +4,23 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.14
+
+**Neu**
+- Collector, Update-Prüfung: Eine neuere Version erscheint als Popup „Neue Version verfügbar“, einmal je Anmeldung und Version. Der Collector prüft bei jeder Anmeldung und weiter einmal täglich selbst bei der öffentlichen Liste der Veröffentlichungen (GitHub), ohne Angaben zur Installation.
+- Collector, „Nach Updates prüfen“: Die Fußzeile führt (nach der Anmeldung) zu einem Dialog, der sofort nach einer neuen Version fragt und die letzte Prüfung zeigt. Dort lässt sich die Prüfung auch ein- und ausschalten.
+- Collector-Versionen (Systemhaus): Die neue Seite „Collector-Versionen“ zeigt je Kunde die Version jedes Collectors und ob sie älter ist als die Zentrale. Filter nach Kunde, Version und Stand, Suche, „CSV“ und „Kopieren“ (mit Ansprechpartner) zum Anschreiben der Kunden.
+- Ältere Collectors: Der Health Check einer Lieferung eines älteren Collectors zeigt den Hinweis „Älterer Collector“ mit dem, was fehlt (Nutanix Files, Backup-Nachweis je VM, Verlaufsdiagramme). Prüfungen, deren Daten der Collector noch nicht liefert, stehen als „nicht prüfbar“ mit „Vom Collector nicht geliefert (Collector v0.1.12, nötig ab v0.1.13)“ statt als „nicht anwendbar“.
+- Collector, Lieferungen: Die Kurzzeile zählt die gesammelten Systeme („1× Prism Central, 3× Prism Element, 1× Files“). Im aufgeklappten Inhaltsverzeichnis steht bei Files die Version, der Hinweis NUS und die Anzahl der File-Server-VMs („Files 5.4.0.1 · NUS · 1 FSVM“), analog zu Version, Hypervisor und Knoten bei Prism Element.
+
+**Geändert**
+- Der Collector bekommt die neueste Version nicht mehr von der Zentrale, sondern fragt selbst. Die Update-Karte und der blaue Hinweis auf der Startseite entfallen. „Update nötig“ (Mindestversion der Zentrale) bleibt unverändert.
+- Anzeige „1 Node“ statt „1 Nodes“.
+
+**Hinweise**
+- Ältere Collector-Versionen liefern weiter an eine neuere Zentrale; es fehlt nur, was erst eine neuere Version sammelt. Empfohlen ist, den Collector automatisch aktuell zu halten (Anleitung im Betriebshandbuch des Collectors).
+- `HC_UPDATE_CHECK=off` schaltet die Prüfung des Collectors weiterhin fest ab. Der Health Check (Zentrale) ist unverändert.
+
 ## 0.1.13
 
 **Neu**

@@ -4,6 +4,23 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.14
+
+**New**
+- Collector, update check: a newer version appears as a pop-up “New version available”, once per login and version. The collector checks at every login and still once a day, asking the public list of releases (GitHub) itself, without any information about the installation.
+- Collector, “Check for updates”: after login the footer leads to a dialog that asks for a new version at once and shows the last check. The check can also be switched on and off there.
+- Collector versions (service provider): the new page “Collector versions” shows per customer the version of every collector and whether it is older than the receiver. Filters for customer, version and state, search, “CSV” and “Copy” (including the contact) for writing to the customers.
+- Older collectors: the health check of a delivery from an older collector shows the notice “Older collector” with what is missing (Nutanix Files, backup evidence per VM, history charts). Checks whose data the collector does not deliver yet show as “not checkable” with “Not delivered by the collector (collector v0.1.12, needs v0.1.13 or later)” instead of “not applicable”.
+- Collector, deliveries: the summary line counts the collected systems (“1× Prism Central, 3× Prism Element, 1× Files”). In the expanded table of contents Files shows the version, the note NUS and the number of file server VMs (“Files 5.4.0.1 · NUS · 1 FSVM”), like version, hypervisor and nodes for Prism Element.
+
+**Changed**
+- The collector no longer takes the newest version from the receiver but asks itself. The update card and the blue notice on the start page are gone. “Update required” (minimum version of the receiver) stays as it was.
+- Display “1 Node” instead of “1 Nodes”.
+
+**Notes**
+- Older collector versions keep delivering to a newer receiver; only what a newer version collects is missing. It is recommended to keep the collector up to date automatically (see the operating guide of the collector).
+- `HC_UPDATE_CHECK=off` still switches the collector's check off for good. The health check (receiver) is unchanged.
+
 ## 0.1.13
 
 **New**
