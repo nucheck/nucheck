@@ -4,6 +4,14 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.15
+
+**Neu**
+- Lizenz, unbegrenzte Anzahlen: Eine Kundenlizenz kann die Anzahl der Prism Centrals, der Prism Elements und der File Server jeweils einzeln als „unbegrenzt“ nennen. Die Zentrale wertet sie ohne Begrenzung aus; die Anzeige unter Einstellungen → Lizenz und beim Anlegen einer Umgebung zeigt „unbegrenzt“.
+
+**Hinweise**
+- Eine Zentrale vor dieser Version liest eine unbegrenzte Anzahl als Umfang ohne Lizenz (ein Prism Central, ein Prism Element) und bei Files als keinen Platz. Lizenzen mit unbegrenzten Anzahlen setzen deshalb zuerst die Zentrale auf diese Version.
+
 ## 0.1.14
 
 **Neu**

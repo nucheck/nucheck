@@ -9,10 +9,10 @@ The health check can be used without a license for **one Prism Central and one P
 | Feature | Without a license | With a license |
 |---|---|---|
 | Checks for Prism Central and Prism Element | included | included |
-| Prism Central | one | the number the license names, in steps of one |
-| Prism Element (a monitored cluster) | one | the number the license names, in steps of one |
+| Prism Central | one | the number the license names, in steps of one, or unlimited |
+| Prism Element (a monitored cluster) | one | the number the license names, in steps of one, or unlimited |
 | Additional modules Flow, Files, Objects | not included | the modules the license names, each one separately |
-| File servers (Nutanix Files, Files module) | none | the number the license names, in steps of one; unlimited with a service provider license |
+| File servers (Nutanix Files, Files module) | none | the number the license names, in steps of one, or unlimited; always unlimited with a service provider license |
 | Service provider mode (several customers, receiver for collectors) | not available | with a service provider license, unlimited there and with all modules |
 
 A **Prism Element** is a monitored cluster, whether it is registered at a Prism Central or connected on its own. The Prism Central itself does not count as a Prism Element. The additional modules do **not** change the number of Prism Centrals and Prism Elements: a license with modules only leaves it at one Prism Central and one Prism Element.

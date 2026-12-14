@@ -4,6 +4,14 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.15
+
+**New**
+- License, unlimited numbers: a customer license can name the number of Prism Centrals, Prism Elements and file servers each on its own as “unlimited”. The receiver evaluates it without a limit; the display under Settings → License and when creating an environment shows “unlimited”.
+
+**Notes**
+- A receiver from before this version reads an unlimited number as the scope without a license (one Prism Central, one Prism Element) and, for Files, as no place. Update the receiver to this version before using licenses with unlimited numbers.
+
 ## 0.1.14
 
 **New**

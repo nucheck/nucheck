@@ -9,10 +9,10 @@ Der Health Check ist ohne Lizenz für **ein Prism Central und ein Prism Element*
 | Leistung | Ohne Lizenz | Mit Lizenz |
 |---|---|---|
 | Prüfungen für Prism Central und Prism Element | enthalten | enthalten |
-| Prism Central | eines | die Anzahl, die die Lizenz nennt, in Schritten von eins |
-| Prism Element (ein überwachtes Cluster) | eines | die Anzahl, die die Lizenz nennt, in Schritten von eins |
+| Prism Central | eines | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt |
+| Prism Element (ein überwachtes Cluster) | eines | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt |
 | Zusatzmodule Flow, Files, Objects | nicht enthalten | die Module, die die Lizenz nennt, jedes einzeln |
-| File Server (Nutanix Files, Modul Files) | keiner | die Anzahl, die die Lizenz nennt, in Schritten von eins; mit Systemhaus-Lizenz ohne Begrenzung |
+| File Server (Nutanix Files, Modul Files) | keiner | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt; mit Systemhaus-Lizenz immer ohne Begrenzung |
 | Systemhaus-Modus (mehrere Kunden, Empfang für Collectors) | nicht verfügbar | mit Systemhaus-Lizenz, dort ohne Begrenzung und mit allen Modulen |
 
 Ein **Prism Element** ist ein überwachtes Cluster, egal ob es an einem Prism Central registriert ist oder einzeln angebunden wird. Das Prism Central selbst zählt nicht als Prism Element. Die Zusatzmodule ändern die Anzahl der Prism Centrals und Prism Elements **nicht**: Eine Lizenz nur mit Modulen lässt es bei einem Prism Central und einem Prism Element.
