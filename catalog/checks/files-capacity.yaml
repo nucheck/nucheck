@@ -160,12 +160,11 @@ checks:
   - id: files.capacity.shares-per-fs
     scope: files
     severity: medium
-    unverified: true
     title: { de: "Freigaben je File Server", en: "Shares per file server" }
     expected: { de: "Weniger als 80 % der maximalen Anzahl Freigaben", en: "Less than 80 % of the maximum number of shares" }
     description:
-      de: "Die Anzahl der Freigaben nähert sich dem von Nutanix unterstützten Maximum je File Server oder hat es erreicht. Die Grenzwerte stammen aus den Konfigurations-Maximums für Files (Referenzdaten)."
-      en: "The number of shares is close to or at the maximum Nutanix supports per file server. The limits come from the configuration maximums for Files (reference data)."
+      de: "Die Anzahl der Freigaben nähert sich dem von Nutanix unterstützten Maximum je File Server oder hat es erreicht. Die Grenzwerte stammen aus den Konfigurations-Maximums für Files (Referenzdaten): Standardfreigaben gegen den Grenzwert je FSVM nach deren Größe (Summe der FSVMs), verteilte Freigaben gegen den Grenzwert je File Server."
+      en: "The number of shares is close to or at the maximum Nutanix supports per file server. The limits come from the configuration maximums for Files (reference data): standard shares against the limit per FSVM by its size (sum of the FSVMs), distributed shares against the limit per file server."
     recommendation:
       de: ["Freigaben auf einen weiteren File Server verteilen oder zusammenlegen (verteilte Freigaben)."]
       en: ["Distribute shares to another file server or merge them (distributed shares)."]
@@ -177,9 +176,33 @@ checks:
           var m = cmFiles(f);
           if (!m) return { status: 'unknown', reason: cmWhy('files', m, 'Files ' + f.version) };
           if (!f.shares) return { status: 'unknown', reason: tr('Freigaben nicht lesbar', 'shares not readable') };
-          var l = cmFind(m, ['shares']);
-          if (!l) return { status: 'unknown', reason: cmWhy('files', { }, 'Files ' + f.version) };
-          return limitStatus(f.shares.length, l.value, p, m, l.name);
+          var dist = f.shares.filter(function(s){ return s.type === 'DISTRIBUTED'; }).length, std = f.shares.length - dist;
+          var parts = [];
+          if (std > 0) {
+            // Standardfreigaben: der Grenzwert gilt je FSVM nach ihrer Größe, der File Server hat die Summe seiner FSVMs
+            if (!f.fsvms || !f.fsvms.length) return { status: 'unknown', reason: tr('Größe der FSVMs nicht lesbar', 'size of the FSVMs not readable') };
+            var total = 0, name = '';
+            for (var i = 0; i < f.fsvms.length; i++) {
+              var sz = fsvmSize(f, f.fsvms[i]);
+              var l = cmFsvmFind(m, ['shares', 'standard'], sz.vcpus, sz.mem);
+              if (!l) return { status: 'unknown', reason: tr('kein Grenzwert für die Größe der FSVMs (', 'no limit for the size of the FSVMs (') + sz.vcpus + ' vCPU, ' + bytes(sz.mem) + tr(') in den Referenzdaten', ') in the reference data') };
+              total += l.value; name = l.name;
+            }
+            var r = limitStatus(std, total, p, m, name);
+            if (r.value) r.value = tr('Standard ', 'standard ') + r.value + ' (' + f.fsvms.length + (f.fsvms.length === 1 ? tr(' FSVM', ' FSVM') : ' FSVMs') + ')';
+            parts.push(r);
+          }
+          if (dist > 0) {
+            var d = cmFind(m, ['shares', 'distributed']);
+            if (!d) return { status: 'unknown', reason: cmWhy('files', { }, 'Files ' + f.version) };
+            var rd = limitStatus(dist, d.value, p, m, d.name);
+            if (rd.value) rd.value = tr('verteilt ', 'distributed ') + rd.value;
+            parts.push(rd);
+          }
+          if (!parts.length) return { status: 'ok', value: tr('keine Freigaben', 'no shares') };
+          var w = worstStatus(parts);
+          if (w.status === 'unknown') return w;
+          return { status: w.status, value: parts.map(function(x){ return x.value; }).join('; ') };
         })()
     params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }
 
@@ -228,12 +251,11 @@ checks:
   - id: files.capacity.connections
     scope: files
     severity: medium
-    unverified: true
     title: { de: "Verbindungen je FSVM", en: "Connections per FSVM" }
     expected: { de: "Weniger als 80 % der maximalen Verbindungen je FSVM", en: "Less than 80 % of the maximum connections per FSVM" }
     description:
-      de: "Die Anzahl gleichzeitiger Verbindungen je FSVM nähert sich dem unterstützten Maximum. Weitere Clients werden dann abgewiesen oder verlangsamt. Der Grenzwert stammt aus den Konfigurations-Maximums für Files (Referenzdaten)."
-      en: "The number of concurrent connections per FSVM is close to the supported maximum. Further clients are then rejected or slowed down. The limit comes from the configuration maximums for Files (reference data)."
+      de: "Die Anzahl gleichzeitiger Verbindungen je FSVM nähert sich dem unterstützten Maximum. Weitere Clients werden dann abgewiesen oder verlangsamt. Der Grenzwert stammt aus den Konfigurations-Maximums für Files (Referenzdaten) und gilt für die Größe der FSVMs (vCPUs und Arbeitsspeicher) in der Version des File Servers."
+      en: "The number of concurrent connections per FSVM is close to the supported maximum. Further clients are then rejected or slowed down. The limit comes from the configuration maximums for Files (reference data) and applies to the size of the FSVMs (vCPUs and memory) in the version of the file server."
     recommendation:
       de: ["FSVMs hinzufügen (Scale-out) oder ihre Ressourcen erhöhen."]
       en: ["Add FSVMs (scale out) or increase their resources."]
@@ -244,10 +266,16 @@ checks:
         (function(){
           var m = cmFiles(f);
           if (!m) return { status: 'unknown', reason: cmWhy('files', m, 'Files ' + f.version) };
-          var n = f.fsvms ? f.fsvms.length : (f.config && f.config.fsvmCount ? f.config.fsvmCount : 0);
-          if (!n || !f.stats || f.stats.connections === undefined) return { status: 'unknown', reason: tr('Verbindungen oder Anzahl der FSVMs nicht lesbar', 'connections or number of FSVMs not readable') };
-          var l = cmFind(m, ['connections']);
-          if (!l) return { status: 'unknown', reason: cmWhy('files', { }, 'Files ' + f.version) };
+          var n = f.fsvms ? f.fsvms.length : 0;
+          if (!n || !f.stats || f.stats.connections === undefined) return { status: 'unknown', reason: tr('Verbindungen oder Größe der FSVMs nicht lesbar', 'connections or size of the FSVMs not readable') };
+          // der Grenzwert gilt je FSVM nach ihrer Größe; verglichen wird mit dem der kleinsten FSVM
+          var l = null;
+          for (var i = 0; i < n; i++) {
+            var sz = fsvmSize(f, f.fsvms[i]);
+            var x = cmFsvmFind(m, ['smb', 'connections'], sz.vcpus, sz.mem);
+            if (!x) return { status: 'unknown', reason: tr('kein Grenzwert für die Größe der FSVMs (', 'no limit for the size of the FSVMs (') + sz.vcpus + ' vCPU, ' + bytes(sz.mem) + tr(') in den Referenzdaten', ') in the reference data') };
+            if (!l || x.value < l.value) l = x;
+          }
           return limitStatus(Math.round(f.stats.connections / n), l.value, p, m, l.name);
         })()
     params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }

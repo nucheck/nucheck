@@ -21,14 +21,14 @@ A feature marked “service provider” exists only in service-provider mode ([s
 
 ## Checking
 
-The check catalog contains 208 checks in 21 categories, all bilingual. A check only evaluates what exists and is in use: if you do not use Active Directory you get no finding about it.
+The check catalog contains 211 checks in 21 categories, all bilingual. A check only evaluates what exists and is in use: if you do not use Active Directory you get no finding about it.
 
 | Area | Count | Examples |
 |---|---|---|
 | Capacity | 13 | CPU and RAM utilisation, storage runway, overcommit, data reduction, latency |
-| Data protection | 22 | unprotected VMs (including backup evidence from the recovery points of the backup software), backup freshness, missing off-site copy, RPO violation, old recovery points, replication, recovery plans, test failover, last job per recovery plan |
+| Data protection | 21 | unprotected VMs (including backup evidence from the recovery points of the backup software), backup freshness, missing off-site copy, RPO violation, old recovery points, replication, recovery plans, test failover, last job per recovery plan |
 | Hardware | 8 | disks, SSD wear, IPMI, homogeneous hardware, platform EOL |
-| Licensing | 2 | violations and support status per cluster (expiry and compliance of licenses belong to Prism Central) |
+| Licensing | 5 | violations, support status, clusters without a license, license expiry and capacity violations per cluster (compliance, expiry per Prism Central and NUS usage by Files and Objects belong to Prism Central) |
 | Limits | 6 | configuration maximums of AHV and AOS |
 | Monitoring | 12 | SMTP, alert emails, unacknowledged alerts, syslog, SNMP, Pulse, failed tasks |
 | NCC | 3 | failed checks, warnings, age of the last run |
@@ -38,13 +38,13 @@ The check catalog contains 208 checks in 21 categories, all bilingual. A check o
 | Software | 18 | versions and lifecycle of AOS, AHV, NCC, Foundation, LCM (per cluster), firmware |
 | Storage | 7 | compression, deduplication, replication factor, NFS allowlists |
 | VM hygiene | 15 | old snapshots, guest tools, VirtIO, mounted ISOs, CPU ready, oversized VMs |
-| Prism Central | 55 | health, services, software, license, limits, security, data protection, operations in eight categories of their own |
+| Prism Central | 56 | health, services, software, license, limits, security, data protection, operations in eight categories of their own |
 
 | Feature | What it does |
 |---|---|
 | Reference data from Nutanix | The health check downloads lifecycle (EOL/EOS) and configuration maximums itself, optionally through a proxy, or you upload them as CSV ([reference-data.md](reference-data.md)) |
 | Adjust thresholds | Thresholds and severity can be overridden, per organisation or customer, environment or cluster. The narrowest scope wins |
-| Exclude entries from a check | Many checks with single results (VMs, shares, accounts, networks, rules and more) let single entries be excluded, for example “Nutanix Guest Tools (NGT)” or “Snapshot freshness”. In the check result you tick the affected entries for this. A **reason is required**. The exclusion applies to the cluster or file server, the environment, the customer or globally; names may contain `*` as wildcard. Under “Excluded” in the result the exclusions are visible with their reason and can be removed, under “Adjust parameters & rules” they can be edited as a table. Excluded entries count neither as a deviation nor in the total. The report lists them in the chapter “Exclusions from checks” with the reason |
+| Exclude entries from a check | Many checks with single results (VMs, shares, buckets, accounts, networks, rules and more) let single entries be excluded, for example “Nutanix Guest Tools (NGT)” or “Snapshot freshness”. In the check result you tick the affected entries for this. A **reason is required**. The exclusion applies to the cluster or file server, the environment, the customer or globally; names may contain `*` as wildcard. Under “Excluded” in the result the exclusions are visible with their reason and can be removed, under “Adjust parameters & rules” they can be edited as a table. Excluded entries count neither as a deviation nor in the total. The report lists them in the chapter “Exclusions from checks” with the reason |
 | Browse the catalog | The catalog shows every check with description, recommendation, sources and overrides |
 | Lifecycle Manager per cluster | The update source, auto inventory with time, auto update for NCC and uploaded bundles are read per cluster. What does not apply to a dark site (for example the https connection with direct upload) is shown as “not applicable” |
 | Additional modules | Flow, Files and Objects can be licensed one by one. Their checks run only with a license |
@@ -211,5 +211,5 @@ Details on the interface: [schnittstelle-ingest.md](schnittstelle-ingest.md).
 1. Get the files `docker-compose.yml` and `.env.example` from the `nucheck` project on GitHub and start as in the [quick start](../../README.en.md#quick-start).
 2. Open the interface at `https://localhost:8443` and sign in. The help explains each step.
 3. Under “Environments” enter a Prism Central, test the connection and start a run. The Prism Central account needs read permissions only ([prism-central-rolle.md](prism-central-rolle.md)).
-4. Without an environment of your own you can still look at the interface, catalog, help and settings. The catalog shows all 207 checks with description and recommendation.
+4. Without an environment of your own you can still look at the interface, catalog, help and settings. The catalog shows all 211 checks with description and recommendation.
 5. The collector is a second image ([deployment.md](deployment.md)). Service-provider mode needs a license ([systemhaus.md](systemhaus.md)).

@@ -1,0 +1,144 @@
+# Nutanix Objects: Sicherheit und Zugriff (Scope objects, je Object Store; die Bucket-Prüfungen je Bucket ausnehmbar).
+# Variable o = Object Store. Fakten: facts-schema.md, Abschnitt „ObjectStore“.
+
+category: objects-security
+module: objects
+checks:
+  - id: objects.security.certificate-self-signed
+    scope: objects
+    severity: medium
+    title: { de: "Zertifikat des Object Stores", en: "Object store certificate" }
+    expected: { de: "Eigenes, vertrauenswürdiges Zertifikat statt des selbstsignierten", en: "Own trusted certificate instead of the self-signed one" }
+    description:
+      de: "Der Object Store nutzt noch das selbstsignierte Zertifikat aus der Installation. Clients müssen ihm dann ausdrücklich vertrauen oder die Prüfung abschalten, und ein Angreifer im Netz lässt sich von einem echten Object Store schlechter unterscheiden."
+      en: "The object store still uses the self-signed certificate from the installation. Clients then have to trust it explicitly or turn the verification off, and an attacker on the network is harder to tell from a real object store."
+    recommendation:
+      de: ["Ein Zertifikat der eigenen Zertifizierungsstelle (oder einer öffentlichen) für den Object Store ausstellen und in Objects hinterlegen.", "Die Namen im Zertifikat (SAN) müssen die Adressen enthalten, über die Clients den Object Store ansprechen."]
+      en: ["Issue a certificate from your own certification authority (or a public one) for the object store and apply it in Objects.", "The names in the certificate (SAN) must contain the addresses clients use to reach the object store."]
+    sources: ["TLS handshake on the public IP of the object store (from the collector)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var t = o.config && o.config.tls;
+          if (!t) return { status: 'unknown', reason: tr('Zertifikat nicht lesbar (Object Store vom Collector aus nicht erreichbar)', 'certificate not readable (object store not reachable from the collector)') };
+          if (t.selfSigned) return { status: 'warn', value: tr('selbstsigniert (', 'self-signed (') + (t.issuer || '?') + ')' };
+          return { status: 'ok', value: (t.issuer || '?') + (t.trusted ? '' : tr(' (Kette nicht vertrauenswürdig)', ' (chain not trusted)')) };
+        })()
+
+  - id: objects.security.certificate-expiry
+    scope: objects
+    severity: high
+    title: { de: "Ablauf des Zertifikats", en: "Certificate expiry" }
+    expected: { de: "Zertifikat läuft frühestens in 30 Tagen ab", en: "Certificate does not expire within 30 days" }
+    description:
+      de: "Das Zertifikat des Object Stores ist abgelaufen oder läuft bald ab. Clients, die das Zertifikat prüfen, können sich dann nicht mehr verbinden."
+      en: "The certificate of the object store has expired or will expire soon. Clients that verify the certificate can then no longer connect."
+    recommendation:
+      de: ["Das Zertifikat rechtzeitig erneuern und in Objects hinterlegen.", "Ablaufdaten von Zertifikaten zentral überwachen."]
+      en: ["Renew the certificate in time and apply it in Objects.", "Monitor certificate expiry dates centrally."]
+    sources: ["TLS handshake on the public IP of the object store (from the collector)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var t = o.config && o.config.tls;
+          if (!t || !t.notAfter) return { status: 'unknown', reason: tr('Zertifikat nicht lesbar (Object Store vom Collector aus nicht erreichbar)', 'certificate not readable (object store not reachable from the collector)') };
+          var d = daysUntil(t.notAfter);
+          if (d === null) return { status: 'unknown', reason: tr('Ablaufdatum unbekannt', 'expiry date unknown') };
+          var expired = _t(t.notAfter) <= _t(now);
+          var txt = expired ? tr('abgelaufen am ', 'expired on ') + dateText(t.notAfter) : d > 3650 ? tr('läuft erst in über 10 Jahren ab', 'expires in more than 10 years') + ' (' + dateText(t.notAfter) + ')' : tr('läuft in ', 'expires in ') + d + tr(' Tagen ab', ' days') + ' (' + dateText(t.notAfter) + ')';
+          var st = expired ? 'crit' : (d < p.x_warn_days ? 'warn' : 'ok');
+          return { status: st, value: txt };
+        })()
+    params: { x_warn_days: 30 }
+
+  - id: objects.security.static-website
+    scope: objects
+    severity: medium
+    title: { de: "Buckets mit statischer Website", en: "Buckets with a static website" }
+    expected: { de: "Keine Buckets mit statischer Website", en: "No buckets with a static website" }
+    description:
+      de: "Bei mindestens einem Bucket ist das Hosting einer statischen Website eingeschaltet. Der Inhalt des Buckets kann dann ohne Anmeldung über HTTP abrufbar sein."
+      en: "Static website hosting is turned on for at least one bucket. The content of the bucket can then be retrieved over HTTP without logging in."
+    recommendation:
+      de: ["Prüfen, ob der Bucket wirklich öffentlich erreichbar sein soll, und das Website-Hosting sonst ausschalten.", "Beabsichtigte Website-Buckets über eine Ausnahme je Bucket kennzeichnen."]
+      en: ["Check whether the bucket is really meant to be publicly reachable, and turn website hosting off if not.", "Mark intended website buckets with an exception per bucket."]
+    sources: ["v4.1 objects buckets (isStaticWebsiteEnabled)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} von {total} Buckets mit statischer Website", en: "{n} of {total} buckets with a static website" }
+      source: "o.buckets"
+      match: "x.staticWebsite === true"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: objects.security.cors
+    scope: objects
+    severity: low
+    info: true
+    title: { de: "Buckets mit CORS", en: "Buckets with CORS" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Buckets, bei denen CORS (Zugriff aus Webseiten anderer Herkunft) eingeschaltet ist. Zu weit gefasste CORS-Regeln erlauben fremden Webseiten den Zugriff auf Daten, wenn ein Benutzer angemeldet ist."
+      en: "Shows buckets with CORS (access from web pages of another origin) turned on. CORS rules that are too wide allow foreign web pages to access data when a user is signed in."
+    recommendation:
+      de: ["Die CORS-Regeln prüfen und auf die benötigten Herkunftsadressen und Methoden beschränken."]
+      en: ["Check the CORS rules and limit them to the origins and methods that are needed."]
+    sources: ["v4.1 objects buckets (isCorsEnabled)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} Buckets mit CORS", en: "{n} buckets with CORS" }
+      source: "o.buckets"
+      match: "x.cors === true"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: objects.security.multi-protocol
+    scope: objects
+    severity: low
+    info: true
+    title: { de: "Buckets mit NFS-Zugriff", en: "Buckets with NFS access" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt Buckets, auf die zusätzlich per NFS zugegriffen werden kann (Multi-Protocol). Der NFS-Zugriff kennt eine eigene Zugriffssteuerung neben den S3-Berechtigungen."
+      en: "Shows buckets that can also be accessed over NFS (multi-protocol). NFS access has its own access control besides the S3 permissions."
+    recommendation:
+      de: ["Die Zugriffssteuerung des NFS-Zugriffs prüfen und auf die berechtigten Clients einschränken."]
+      en: ["Check the access control of NFS access and limit it to the clients that are entitled."]
+    sources: ["v4.1 objects buckets (isMultiProtocolAccessEnabled)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} Buckets mit NFS-Zugriff", en: "{n} buckets with NFS access" }
+      source: "o.buckets"
+      match: "x.multiProtocol === true"
+      label: "x.name"
+    params: { on_match: info }
+
+  - id: objects.security.object-lock
+    scope: objects
+    severity: medium
+    title: { de: "Object Lock ohne Aufbewahrungszeit", en: "Object lock without a retention period" }
+    expected: { de: "Buckets mit Object Lock haben eine Aufbewahrungszeit", en: "Buckets with object lock have a retention period" }
+    description:
+      de: "Bei mindestens einem Bucket ist Object Lock eingeschaltet, aber keine Aufbewahrungszeit festgelegt. Die Objekte sind dann nicht vor dem Löschen geschützt, obwohl der Bucket unveränderlich wirkt."
+      en: "Object lock is turned on for at least one bucket, but no retention period is set. The objects are then not protected against deletion although the bucket looks immutable."
+    recommendation:
+      de: ["Für den Bucket eine Standard-Aufbewahrungszeit festlegen.", "Die Aufbewahrungszeit an die Vorgaben der Datensicherung oder Compliance anpassen."]
+      en: ["Set a default retention period for the bucket.", "Match the retention period to the backup or compliance requirements."]
+    sources: ["v4.1 objects buckets (isObjectLockEnabled, objectLockRetentionSecs)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Buckets mit Object Lock und Aufbewahrungszeit", en: "{ok} of {total} buckets with object lock and a retention period" }
+      source: "o.buckets ? o.buckets.filter(function(b){ return b.objectLock === true; }) : null"
+      match: "!(x.objectLockRetentionSecs > 0)"
+      label: "x.name"
+    params: { on_match: warn }

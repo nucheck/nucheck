@@ -1,0 +1,182 @@
+# Nutanix Objects: Zustand und Betrieb (Scope objects, je Object Store). Modul objects: nur mit Lizenz und Platz.
+# Variable o = Object Store, c = Cluster, auf dem er läuft (kann null sein). Eval-Typen siehe network.yaml.
+# Fakten: facts-schema.md, Abschnitt „ObjectStore“.
+
+category: objects-health
+module: objects
+checks:
+  - id: objects.health.state
+    scope: objects
+    severity: critical
+    title: { de: "Zustand des Object Stores", en: "Object store state" }
+    expected: { de: "Der Object Store ist verfügbar und meldet keinen Fehler", en: "The object store is available and reports no error" }
+    description:
+      de: "Der Object Store ist nicht verfügbar oder meldet einen Fehler. Buckets und Objekte sind dann nicht oder nur eingeschränkt erreichbar."
+      en: "The object store is not available or reports an error. Buckets and objects are then not or only partly reachable."
+    recommendation:
+      de: ["Den Zustand und die Fehlermeldung in Prism Central unter Objects öffnen und die Ursache beheben.", "Die Alarme des Object Stores und den Zustand der Worker-VMs prüfen."]
+      en: ["Open the state and the error message in Prism Central under Objects and fix the cause.", "Check the alerts of the object store and the state of the worker VMs."]
+    sources: ["v4.1 objects config/object-stores (state, errorMessage)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!o.state) return { status: 'unknown', reason: tr('Zustand des Object Stores nicht lesbar', 'object store state not readable') };
+          var msg = o.errorMessage ? String(o.errorMessage) : '';
+          if (o.state !== 'OBJECT_STORE_AVAILABLE') return { status: 'crit', value: o.state + (msg ? ': ' + msg : '') };
+          if (msg) return { status: 'crit', value: msg };
+          return { status: 'ok', value: tr('verfügbar', 'available') };
+        })()
+
+  - id: objects.health.alerts
+    scope: objects
+    severity: high
+    title: { de: "Offene Alarme des Object Stores", en: "Open alerts of the object store" }
+    expected: { de: "Keine offenen Alarme", en: "No open alerts" }
+    description:
+      de: "Für den Object Store sind Alarme offen. Sie weisen auf Störungen der Dienste, der Worker oder der Kapazität hin."
+      en: "Alerts are open for the object store. They point to problems with the services, the workers or the capacity."
+    recommendation:
+      de: ["Alarme im Prism Central öffnen, die genannte Knowledge-Base-Anleitung befolgen und die Ursache beheben.", "Behobene Alarme bestätigen und auflösen."]
+      en: ["Open the alerts in Prism Central, follow the Knowledge Base article named and fix the cause.", "Acknowledge and resolve alerts that are fixed."]
+    sources: ["v4 monitoring serviceability/alerts (sourceEntity: name of the object store, type msp_entity)"]
+    eval:
+      type: entities
+      summary: { de: "{n} offene Alarme", en: "{n} open alerts" }
+      source: "o.alerts"
+      match: "true"
+      crit_match: "x.severity === 'CRITICAL'"
+      label: "x.title + (x.severity ? ' (' + x.severity + ')' : '')"
+    params: { on_match: warn }
+
+  - id: objects.health.worker-power
+    scope: objects
+    severity: critical
+    title: { de: "Worker-VMs eingeschaltet", en: "Worker VMs powered on" }
+    expected: { de: "Alle Worker-VMs sind eingeschaltet", en: "All worker VMs are powered on" }
+    description:
+      de: "Mindestens eine Worker-VM des Object Stores ist ausgeschaltet. Der Object Store läuft dann mit weniger Leistung und ohne Ausfallsicherheit oder ist nicht erreichbar."
+      en: "At least one worker VM of the object store is powered off. The object store then runs with less capacity and without redundancy, or is unreachable."
+    recommendation:
+      de: ["Die Worker-VM einschalten und prüfen, warum sie ausgeschaltet wurde.", "Worker-VMs nie von Hand ausschalten, Wartung über Objects und LCM durchführen."]
+      en: ["Power on the worker VM and find out why it was powered off.", "Never power off worker VMs by hand, do maintenance through Objects and LCM."]
+    sources: ["v4 vmm ahv/config/vms (names <store>-<id>-workervmresourceconfig-<n>)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} Worker-VMs eingeschaltet", en: "{ok} of {total} worker VMs powered on" }
+      source: "o.workers"
+      match: "x.powerState === 'OFF'"
+      label: "x.name"
+      missing_reason: { de: "Worker-VMs nicht lesbar (VM-Daten nicht verfügbar)", en: "Worker VMs not readable (VM data not available)" }
+    params: { on_match: crit }
+
+  - id: objects.health.worker-count
+    scope: objects
+    severity: medium
+    title: { de: "Anzahl der Worker", en: "Number of workers" }
+    expected: { de: "Mindestens 3 Worker", en: "At least 3 workers" }
+    description:
+      de: "Der Object Store läuft mit weniger als drei Workern. Er hat dann keine Ausfallsicherheit: Fällt die Worker-VM oder ihr Host aus, steht der Object Store. Für den Betrieb werden mindestens drei Worker empfohlen."
+      en: "The object store runs with fewer than three workers. It then has no redundancy: if the worker VM or its host fails, the object store is down. At least three workers are recommended for production."
+    recommendation:
+      de: ["Den Object Store um Worker erweitern (Scale-out in Objects).", "Für Test- und Laborsysteme mit einem Worker die Prüfung über eine Ausnahme kennzeichnen."]
+      en: ["Scale out the object store with more workers in Objects.", "Mark the check with an exception for test and lab systems with one worker."]
+    sources: ["v4.1 objects config/object-stores (numWorkerNodes)"]
+    eval:
+      type: value
+      value: "o.config && o.config.workers !== undefined ? o.config.workers : null"
+      unit: ""
+    params: { warn_below: 3 }
+
+  - id: objects.health.worker-load
+    scope: objects
+    severity: medium
+    title: { de: "Last der Worker", en: "Worker load" }
+    expected: { de: "CPU und Arbeitsspeicher der Worker unter 80 %", en: "Worker CPU and memory below 80 %" }
+    description:
+      de: "Mindestens eine Worker-VM ist im Mittel der letzten zwei Stunden stark ausgelastet (CPU oder Arbeitsspeicher). Das führt zu längeren Antwortzeiten für alle Benutzer des Object Stores."
+      en: "At least one worker VM was heavily loaded on average over the last two hours (CPU or memory). This leads to longer response times for all users of the object store."
+    recommendation:
+      de: ["Worker hinzufügen (Scale-out) oder die Ressourcen der Worker erhöhen.", "Verursachende Lasten prüfen (Replikation, Lifecycle-Regeln, Backup)."]
+      en: ["Add workers (scale out) or increase the resources of the workers.", "Check the loads that cause it (replication, lifecycle rules, backup)."]
+    sources: ["v4 vmm ahv/stats/vms (hypervisorCpuUsagePpm, memoryUsagePpm)"]
+    eval:
+      type: entities
+      summary: { de: "{ok} von {total} Workern unter der Lastgrenze", en: "{ok} of {total} workers below the load limit" }
+      source: "(o.workers && o.workers.some(function(x){ return x.cpuPct !== undefined || x.memPct !== undefined; })) ? o.workers : null"
+      match: "Math.max(x.cpuPct || 0, x.memPct || 0) >= p.x_warn_pct"
+      crit_match: "Math.max(x.cpuPct || 0, x.memPct || 0) >= p.x_crit_pct"
+      label: "x.name + ' (CPU ' + (x.cpuPct !== undefined ? x.cpuPct : '?') + ' %, ' + tr('Speicher ', 'memory ') + (x.memPct !== undefined ? x.memPct : '?') + ' %)'"
+      missing_reason: { de: "Last der Worker nicht lesbar (VM-Statistik nicht verfügbar)", en: "Worker load not readable (VM statistics not available)" }
+    params: { on_match: warn, x_warn_pct: 80, x_crit_pct: 90 }
+
+  - id: objects.health.update-available
+    scope: objects
+    severity: medium
+    title: { de: "Objects-Version und Updates", en: "Objects version and updates" }
+    expected: { de: "Kein Objects-Update verfügbar", en: "No Objects update available" }
+    description:
+      de: "Für den Dienst Objects Manager ist ein neueres Release über LCM verfügbar. Neue Releases enthalten Korrekturen für Fehler und Sicherheitslücken."
+      en: "A newer release of the Objects Manager service is available through LCM. New releases contain fixes for bugs and security vulnerabilities."
+    recommendation:
+      de: ["Update über LCM planen: Kompatibilität mit AOS und Prism Central prüfen, Release Notes lesen.", "Updates in einem Wartungsfenster durchführen."]
+      en: ["Plan the update through LCM: check compatibility with AOS and Prism Central, read the release notes.", "Run updates in a maintenance window."]
+    sources: ["v4 lifecycle resources/entities (Objects / Objects Manager; the same for all object stores of the Prism Central)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!o.lcm) return { status: 'unknown', reason: tr('LCM-Daten von Objects nicht verfügbar', 'LCM data of Objects not available') };
+          if (o.lcm.updateAvailable) return { status: 'warn', value: (o.lcm.version || o.version) + ' → ' + o.lcm.available };
+          return { status: 'ok', value: o.lcm.version || o.version };
+        })()
+
+  - id: objects.health.version-supported
+    scope: objects
+    severity: high
+    title: { de: "Objects-Wartungs- und Support-Ende (EOM/EOSL)", en: "Objects end of maintenance / support life (EOM/EOSL)" }
+    expected: { de: "Version mit aktiver Wartung (EOM nicht erreicht)", en: "Version with active maintenance (EOM not reached)" }
+    description:
+      de: "Für die installierte Objects-Version läuft die Wartung (Patches) oder der Herstellersupport bald aus oder ist bereits beendet. Fehlerbehebungen und Sicherheitsupdates stehen dann nicht mehr zur Verfügung. Grundlage ist die EOL-Liste für Objects aus dem Nutanix-Support-Portal."
+      en: "Maintenance (patches) or vendor support for the installed Objects version ends soon or has already ended. Bug fixes and security updates are then no longer available. Based on the Objects EOL list from the Nutanix support portal."
+    recommendation:
+      de: ["Upgrade auf eine unterstützte Objects-Version über LCM planen (Kompatibilität mit AOS und Prism Central prüfen).", "Innerhalb der Release-Linie auf die neueste Version aktualisieren.", "Supportlaufzeiten überwachen."]
+      en: ["Plan an upgrade to a supported Objects version through LCM (check compatibility with AOS and Prism Central).", "Update to the latest version within the release line.", "Monitor support lifetimes."]
+    references: ["https://portal.nutanix.com/page/documents/eol/list?type=objects"]
+    sources: ["Nutanix portal EOL list: Objects", "v4.1 objects config/object-stores (deploymentVersion)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          if (!o.version) return { status: 'unknown', reason: tr('Objects-Version unbekannt', 'Objects version unknown') };
+          if (!lcLoaded('objects')) return { status: 'unknown', reason: tr('EOL-Liste Objects nicht geladen (Einstellungen → Referenzdaten)', 'EOL list for Objects not loaded (Settings → Reference data)') };
+          var e = lcRelease('objects', o.version);
+          if (!e) return { status: 'unknown', reason: o.version + tr(' nicht in der EOL-Liste', ' not in the EOL list') };
+          var r = lcRate(e);
+          var latest = (e.latest && verCmp(o.version, e.latest) < 0) ? tr('; neueste Version der Linie: ', '; latest version of the line: ') + e.latest : '';
+          return { status: r.status, value: o.version + ': ' + r.text + latest };
+        })()
+
+  - id: objects.health.latency
+    scope: objects
+    severity: medium
+    title: { de: "Antwortzeit der Zugriffe (TTFB)", en: "Access response time (TTFB)" }
+    expected: { de: "Zeit bis zum ersten Byte bei GET höchstens 100 ms", en: "Time to first byte for GET at most 100 ms" }
+    description:
+      de: "Die Zeit bis zum ersten Byte bei Lesezugriffen (GET) war in den letzten zwei Stunden hoch (der schlechteste Fünf-Minuten-Wert). Anwendungen merken das an zähen Zugriffen. Ursachen sind überlastete Worker, ein ausgelasteter Cluster oder das Netzwerk. Die Prüfung gilt nur, wenn der Object Store in diesem Zeitraum Lesezugriffe bedient hat."
+      en: "The time to first byte for read requests (GET) was high in the last two hours (the worst five-minute value). Applications notice it as sluggish access. Causes are overloaded workers, a busy cluster or the network. The check only applies if the object store served read requests in this period."
+    recommendation:
+      de: ["Last der Worker und des Clusters prüfen, Worker hinzufügen oder Ressourcen erhöhen.", "Netzwerk zwischen Clients und Object Store prüfen."]
+      en: ["Check the load of the workers and the cluster, add workers or increase resources.", "Check the network between clients and the object store."]
+    sources: ["v4.1 objects stats/object-stores (getObjectTtfbMsecs, getRequestsPerSecond)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = o.stats;
+          if (!s || s.ttfbMsMax === undefined || s.getPerSecMax === undefined) return { status: 'unknown', reason: tr('Statistik nicht lesbar', 'statistics not readable') };
+          if (!(s.getPerSecMax > 0)) return { status: 'na', reason: tr('keine Lesezugriffe in den letzten zwei Stunden', 'no read requests in the last two hours') };
+          var ms = Math.round(s.ttfbMsMax * 10) / 10;
+          return { status: ms > p.x_crit_ms ? 'crit' : (ms > p.x_warn_ms ? 'warn' : 'ok'), value: tr('höchstens ', 'at most ') + ms + ' ms' };
+        })()
+    params: { x_warn_ms: 100, x_crit_ms: 500 }

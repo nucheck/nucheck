@@ -55,7 +55,7 @@ Die öffentliche Schnittstelle des Portals (ohne Login), dieselbe, die die Seite
 - `GET /api/v1/config_max/config_maximum?product_name=…&firmware_version=…`: Grenzwerte einer Version
 
 ### Alle Produkte
-Geladen und gespeichert werden Plattform **und Module**. Für Files, Objects und Flow gibt es noch keine Checks, die Daten liegen aber schon bereit, sobald die Module gebaut sind.
+Geladen und gespeichert werden Plattform **und Module**. Für Files und Objects gibt es Checks (je nach Version des File Servers bzw. Object Stores), für Flow noch nicht, die Daten liegen aber schon bereit, sobald das Modul gebaut ist. Die Tabelle einer Modul-Version wird nach der **genauen Version** gewählt: Die Tabelle „5.3.1“ gilt für 5.3.1.2, die genauere Tabelle zuerst, eine Tabelle „5.4“ für 5.4.0.1. Gibt es keine Tabelle der Version, nennt der Check die ersatzweise genutzte ältere Tabelle.
 
 | Schlüssel | Produkt im Portal | Verwendung |
 |---|---|---|
@@ -64,8 +64,8 @@ Geladen und gespeichert werden Plattform **und Module**. Für Files, Objects und
 | `ahv` | AHV | Checks `lim.ahv.*` |
 | `dr` | Nutanix Disaster Recovery | Check `pc.limits.dr-policy-vms` |
 | `drpd` | Disaster Recovery - Protection Domain | keine Prüfung |
-| `files` | Nutanix Files | Modul |
-| `objects` | Nutanix Objects | Modul |
+| `files` | Nutanix Files | Modul, Checks `files.capacity.*` |
+| `objects` | Nutanix Objects | Modul, Check `objects.capacity.buckets-per-store` |
 | `fns` | Flow Network Security | Modul |
 | `fns-ng` | Flow Network Security Next-Gen | Modul |
 | `fvn` | Flow Virtual Networking | Modul |

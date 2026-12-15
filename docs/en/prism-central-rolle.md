@@ -29,7 +29,17 @@ The Health Check and the collector sign in to Prism Central with **one user**. T
 
 ## Nutanix Files
 
-**Prism Viewer** is sufficient for the checks of Nutanix Files (Files module): file servers, shares, statistics, quotas, directory service and alerts are readable. No additional permissions are needed. A permanent collector collects the file servers of a Prism Central along with the rest; the license at the central instance (number of file servers) decides which of them are evaluated.
+**Prism Viewer** is sufficient for the checks of Nutanix Files (Files module): file servers, shares, statistics, quotas, directory service and alerts are readable. It is recommended to assign the service user **the role Files Viewer in addition** (on the file servers or all entities). It is not required for reading, but it covers the case that the Files interfaces demand a read permission of their own, depending on version or configuration. No further permissions are needed. A permanent collector collects the file servers of a Prism Central along with the rest; the license at the central instance (number of file servers) decides which of them are evaluated.
+
+## Nutanix Objects
+
+**Prism Viewer alone is not sufficient** for the checks of Nutanix Objects (Objects module): the Objects interface then returns an empty list and refuses access to object stores, buckets and storage backends with 403. The service user needs **the role Objects Viewer in addition** (on the object stores or all entities); object stores, buckets, replication, certificates, storage backends, statistics, version and alerts are then readable. No further permissions are needed, the role changes nothing.
+
+If the role is missing, the connection test shows the object stores of the Prism Central with a warning (“without read access to Objects”), and their checks appear as “not checkable”.
+
+The collector reads the **certificate** of the object store directly on the client address of the object store (first public IP, port 443); the interface names neither issuer nor expiry date. The machine with the collector (or the central instance, with a direct connection) must be able to reach this address. If it cannot, the two certificate checks appear as “not checkable”. Only the certificate is read, no data.
+
+A permanent collector collects the object stores of a Prism Central along with the rest; the license at the central instance (number of object stores) decides which of them are evaluated.
 
 ## What is missing with Prism Viewer only
 

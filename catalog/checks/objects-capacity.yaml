@@ -1,0 +1,74 @@
+# Nutanix Objects: Kapazität (Scope objects, je Object Store).
+# Variable o = Object Store. Fakten: facts-schema.md, Abschnitt „ObjectStore“.
+
+category: objects-capacity
+module: objects
+checks:
+  - id: objects.capacity.backend-usage
+    scope: objects
+    severity: high
+    title: { de: "Füllstand des Storage Backends", en: "Storage backend fill level" }
+    expected: { de: "Belegung des Backends höchstens 80 %", en: "Backend usage at most 80 %" }
+    description:
+      de: "Der Cluster, auf dem der Object Store seine Daten ablegt, ist zu einem hohen Teil belegt. Ist er voll, schlagen Schreibzugriffe auf allen Buckets fehl."
+      en: "The cluster on which the object store keeps its data is largely full. When it is full, writes fail on all buckets."
+    recommendation:
+      de: ["Platz im Cluster schaffen (Daten löschen oder archivieren, Lifecycle-Regeln, Tiering auf einen anderen Speicher) oder den Cluster erweitern.", "Den Anteil, den der Object Store belegen darf, prüfen."]
+      en: ["Make room in the cluster (delete or archive data, lifecycle rules, tiering to other storage) or expand the cluster.", "Check the share the object store may use."]
+    sources: ["v4.1 objects storage-backends (totalCapacityBytes, availableCapacityBytes)"]
+    eval:
+      type: value
+      value: "o.backends && o.backends.length ? Math.max.apply(null, o.backends.map(function(b){ return b.usedPct || 0; })) : null"
+      display: "o.backends && o.backends.length ? o.backends.map(function(b){ return (b.clusterName || b.name) + ' ' + (b.usedPct !== undefined ? b.usedPct + ' %' : '?') + (b.availableBytes !== undefined ? ' (' + tr('frei ', 'free ') + bytes(b.availableBytes) + ')' : ''); }).join(', ') : null"
+      unit: "%"
+    params: { warn_above: 80, crit_above: 90 }
+
+  - id: objects.capacity.tiering-garbage
+    scope: objects
+    severity: low
+    unverified: true
+    title: { de: "Garbage beim Tiering", en: "Tiering garbage" }
+    expected: { de: "Gelöschte getierte Daten höchstens 30 % der getierten Menge", en: "Deleted tiered data at most 30 % of the tiered amount" }
+    description:
+      de: "Ein großer Teil der ausgelagerten (getierten) Daten ist bereits gelöscht, belegt aber noch Platz auf dem Ziel, bis die Bereinigung läuft."
+      en: "A large part of the tiered data is already deleted but still occupies space on the target until the cleanup runs."
+    recommendation:
+      de: ["Prüfen, ob die Bereinigung der getierten Daten läuft, und gegebenenfalls den Support einbeziehen."]
+      en: ["Check whether the cleanup of the tiered data runs and involve support if needed."]
+    sources: ["v4.1 objects object-stores (tieredUsageBytes, tieredGarbageBytes)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var s = o.stats;
+          if (!s || s.tieredBytes === undefined || s.tieredGarbageBytes === undefined) return { status: 'unknown', reason: tr('Werte zum Tiering nicht lesbar', 'tiering values not readable') };
+          if (!(s.tieredBytes > 0) && !(s.tieredGarbageBytes > 0)) return { status: 'na', reason: tr('es werden keine Daten getiert', 'no data is tiered') };
+          var pct = Math.round(1000 * s.tieredGarbageBytes / Math.max(s.tieredBytes, 1)) / 10;
+          return { status: pct > p.x_pct ? 'warn' : 'ok', value: pct + ' % (' + bytes(s.tieredGarbageBytes) + ' / ' + bytes(s.tieredBytes) + ')' };
+        })()
+    params: { x_pct: 30 }
+
+  - id: objects.capacity.buckets-per-store
+    scope: objects
+    severity: medium
+    title: { de: "Buckets je Object Store", en: "Buckets per object store" }
+    expected: { de: "Weniger als 80 % der maximalen Anzahl aktiver Buckets", en: "Less than 80 % of the maximum number of active buckets" }
+    description:
+      de: "Die Anzahl der Buckets nähert sich dem von Nutanix für diese Objects-Version unterstützten Maximum je Object Store oder hat es erreicht. Die Grenzwerte stammen aus den Konfigurations-Maximums für Objects (Referenzdaten) und gelten für die Version des Object Stores."
+      en: "The number of buckets is close to or at the maximum Nutanix supports per object store for this Objects version. The limits come from the configuration maximums for Objects (reference data) and apply to the version of the object store."
+    recommendation:
+      de: ["Buckets auf einen weiteren Object Store verteilen oder nicht mehr benötigte Buckets entfernen.", "Bei Bedarf eine neuere Objects-Version prüfen, deren Grenzwerte höher sind."]
+      en: ["Distribute buckets to another object store or remove buckets that are no longer needed.", "If needed, check a newer Objects version with higher limits."]
+    sources: ["Nutanix portal: Configuration Maximums (Objects)", "v4.1 objects buckets"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var m = cmObjects(o);
+          if (!m) return { status: 'unknown', reason: cmWhy('objects', m, 'Objects ' + o.version) };
+          if (!o.buckets) return { status: 'unknown', reason: tr('Buckets nicht lesbar', 'buckets not readable') };
+          var l = cmFind(m, ['active', 'buckets']);
+          if (!l) return { status: 'unknown', reason: cmWhy('objects', { }, 'Objects ' + o.version) };
+          return limitStatus(o.buckets.length, l.value, p, m, l.name);
+        })()
+    params: { x_info_from: 70, x_warn_from: 80, x_crit_from: 100 }

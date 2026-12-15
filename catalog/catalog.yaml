@@ -2,7 +2,7 @@
 # Kategorien in Report-Reihenfolge. Checks liegen in checks/<kategorie>.yaml.
 # Fakten-Struktur: facts-schema.md · Hilfsfunktionen: helpers.js
 
-version: "2026.12.13"
+version: "2026.12.15"
 
 categories:
   # --- Cluster
@@ -34,3 +34,8 @@ categories:
   - { id: files-protection, scope: files,   order: 310, title: { de: "Files: Datensicherung",           en: "Files: data protection" } }
   - { id: files-security,   scope: files,   order: 320, title: { de: "Files: Sicherheit & Zugriff",     en: "Files: security & access" } }
   - { id: files-capacity,   scope: files,   order: 330, title: { de: "Files: Kapazität & Freigaben",    en: "Files: capacity & shares" } }
+  # --- Nutanix Objects (Modul objects, je Object Store)
+  - { id: objects-health,     scope: objects, order: 400, title: { de: "Objects: Zustand & Betrieb",       en: "Objects: health & operation" } }
+  - { id: objects-protection, scope: objects, order: 410, title: { de: "Objects: Datensicherung",          en: "Objects: data protection" } }
+  - { id: objects-security,   scope: objects, order: 420, title: { de: "Objects: Sicherheit & Zugriff",    en: "Objects: security & access" } }
+  - { id: objects-capacity,   scope: objects, order: 430, title: { de: "Objects: Kapazität & Buckets",     en: "Objects: capacity & buckets" } }

@@ -13,11 +13,14 @@ Der Health Check ist ohne Lizenz für **ein Prism Central und ein Prism Element*
 | Prism Element (ein überwachtes Cluster) | eines | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt |
 | Zusatzmodule Flow, Files, Objects | nicht enthalten | die Module, die die Lizenz nennt, jedes einzeln |
 | File Server (Nutanix Files, Modul Files) | keiner | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt; mit Systemhaus-Lizenz immer ohne Begrenzung |
+| Object Stores (Nutanix Objects, Modul Objects) | keiner | die Anzahl, die die Lizenz nennt, in Schritten von eins, oder unbegrenzt; mit Systemhaus-Lizenz immer ohne Begrenzung |
 | Systemhaus-Modus (mehrere Kunden, Empfang für Collectors) | nicht verfügbar | mit Systemhaus-Lizenz, dort ohne Begrenzung und mit allen Modulen |
 
 Ein **Prism Element** ist ein überwachtes Cluster, egal ob es an einem Prism Central registriert ist oder einzeln angebunden wird. Das Prism Central selbst zählt nicht als Prism Element. Die Zusatzmodule ändern die Anzahl der Prism Centrals und Prism Elements **nicht**: Eine Lizenz nur mit Modulen lässt es bei einem Prism Central und einem Prism Element.
 
 Ein **File Server** ist ein Nutanix-Files-Server eines Prism Central, egal wie viele File-Server-VMs er hat, und zählt einmal. Das Modul Files hat **keinen freien Platz**: Die Lizenz nennt mit dem Modul die Anzahl der File Server. Ohne Modul oder ohne Anzahl wird kein File Server ausgewertet oder angezeigt, auch nicht ohne Lizenz.
+
+Ein **Object Store** ist ein Nutanix-Objects-Store eines Prism Central, egal wie viele Worker-VMs er hat, und zählt einmal. Das Modul Objects folgt denselben Regeln wie Files: Die Lizenz nennt mit dem Modul die Anzahl der Object Stores, es gibt keinen freien Platz, und ohne Modul oder ohne Anzahl wird kein Object Store ausgewertet oder angezeigt.
 
 Die Prüfungen eines Moduls ohne Lizenz werden **nicht ausgeführt**. Sie erscheinen weder in den Ergebnissen noch im Bericht.
 
@@ -37,7 +40,7 @@ Ein Prism Central kann mehrere Cluster verwalten. Der Health Check überwacht so
 
 Ein einzelnes Prism Element ist eine Umgebung mit genau einem Cluster und zählt als ein Prism Element.
 
-File Server verhalten sich ebenso: Nach dem Verbindungstest bleiben die ersten File Server eingeschaltet, so viele wie die Lizenz erlaubt, die übrigen sind aus. Wird ein eingeschalteter ausgeschaltet, lässt sich ein anderer einschalten. Neue Plätze durch eine Lizenz mit höherer Anzahl schalten File Server nicht von selbst ein.
+File Server verhalten sich ebenso: Nach dem Verbindungstest bleiben die ersten File Server eingeschaltet, so viele wie die Lizenz erlaubt, die übrigen sind aus. Wird ein eingeschalteter ausgeschaltet, lässt sich ein anderer einschalten. Neue Plätze durch eine Lizenz mit höherer Anzahl schalten File Server nicht von selbst ein. Object Stores verhalten sich genauso.
 
 ## 4. Wenn die Lizenz abläuft
 

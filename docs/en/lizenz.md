@@ -13,11 +13,14 @@ The health check can be used without a license for **one Prism Central and one P
 | Prism Element (a monitored cluster) | one | the number the license names, in steps of one, or unlimited |
 | Additional modules Flow, Files, Objects | not included | the modules the license names, each one separately |
 | File servers (Nutanix Files, Files module) | none | the number the license names, in steps of one, or unlimited; always unlimited with a service provider license |
+| Object stores (Nutanix Objects, Objects module) | none | the number the license names, in steps of one, or unlimited; always unlimited with a service provider license |
 | Service provider mode (several customers, receiver for collectors) | not available | with a service provider license, unlimited there and with all modules |
 
 A **Prism Element** is a monitored cluster, whether it is registered at a Prism Central or connected on its own. The Prism Central itself does not count as a Prism Element. The additional modules do **not** change the number of Prism Centrals and Prism Elements: a license with modules only leaves it at one Prism Central and one Prism Element.
 
 A **file server** is a Nutanix Files server of a Prism Central, however many file server VMs it has, and counts once. The Files module has **no free place**: the license names the number of file servers together with the module. Without the module or without a number no file server is evaluated or shown, not even without a license.
+
+An **object store** is a Nutanix Objects store of a Prism Central, however many worker VMs it has, and counts once. The Objects module follows the same rules as Files: the license names the number of object stores together with the module, there is no free place, and without the module or without a number no object store is evaluated or shown.
 
 The checks of a module without a license are **not executed**. They appear neither in the results nor in the report.
 
@@ -37,7 +40,7 @@ A Prism Central can manage several clusters. The health check monitors as many o
 
 A single Prism Element is an environment with exactly one cluster and counts as one Prism Element.
 
-File servers behave the same way: after the connection test the first file servers stay on, as many as the license allows, and the others are off. Switch an active one off, then another one can be switched on. New places from a license with a higher number do not switch file servers on by themselves.
+File servers behave the same way: after the connection test the first file servers stay on, as many as the license allows, and the others are off. Switch an active one off, then another one can be switched on. New places from a license with a higher number do not switch file servers on by themselves. Object stores behave the same way.
 
 ## 4. When the license runs out
 

@@ -323,3 +323,27 @@ checks:
           if (!f.directory || !f.directory.nfsVersion) return { status: 'unknown', reason: tr('NFS-Version nicht lesbar', 'NFS version not readable') };
           return { status: 'info', value: f.directory.nfsVersion };
         })()
+
+  - id: files.security.tiering-ssl
+    scope: files
+    severity: medium
+    title: { de: "Tiering-Ziel ohne Zertifikatsprüfung", en: "Tiering target without certificate verification" }
+    expected: { de: "Das Zertifikat des Tiering-Ziels wird geprüft", en: "The certificate of the tiering target is verified" }
+    description:
+      de: "Für ein Smart-Tiering-Ziel ist die Prüfung des Zertifikats ausgeschaltet. Files vertraut dann jedem Server, der sich als Ziel ausgibt, und überträgt die ausgelagerten Daten und die Zugangsdaten an ihn. Mit der Prüfung ist der Verkehr nur zum echten Ziel möglich."
+      en: "Certificate verification is turned off for a Smart Tiering target. Files then trusts any server that poses as the target and sends the tiered data and the credentials to it. With verification the traffic only goes to the real target."
+    recommendation:
+      de: ["Beim Objektspeicher ein Zertifikat einer vertrauten Zertifizierungsstelle hinterlegen und die Prüfung im Tiering-Profil einschalten (oder die eigene CA im Profil hinterlegen).", "Selbstsignierte Test-Ziele über eine Ausnahme kennzeichnen."]
+      en: ["Install a certificate of a trusted certification authority on the object store and turn on verification in the tiering profile (or store your own CA in the profile).", "Mark self-signed test targets with an exception."]
+    sources: ["v4 files object-store-profiles (isSslPeerVerficationEnabled)"]
+    eval:
+      when: "f.tiering && f.tiering.profiles && f.tiering.profiles.length > 0"
+      when_reason: { de: "Kein Tiering-Ziel eingerichtet", en: "no tiering target set up" }
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Tiering-Zielen mit Zertifikatsprüfung", en: "{ok} of {total} tiering targets with certificate verification" }
+      source: "f.tiering.profiles"
+      match: "x.sslVerify === false"
+      label: "x.name"
+    params: { on_match: warn }

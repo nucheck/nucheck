@@ -55,7 +55,7 @@ The public interface of the portal (without a login), the same one the page http
 - `GET /api/v1/config_max/config_maximum?product_name=…&firmware_version=…`: limits of one version
 
 ### All products
-Platform **and modules** are loaded and stored. There are no checks for Files, Objects and Flow yet, but the data is ready as soon as the modules are built.
+Platform **and modules** are loaded and stored. There are checks for Files and Objects (by the version of the file server or object store), none for Flow yet, but the data is ready as soon as the module is built. The table of a module version is chosen by the **exact version**: the table “5.3.1” applies to 5.3.1.2, the more specific table first, a table “5.4” to 5.4.0.1. If there is no table for the version, the check names the older table used instead.
 
 | Key | Product in the portal | Used for |
 |---|---|---|
@@ -64,8 +64,8 @@ Platform **and modules** are loaded and stored. There are no checks for Files, O
 | `ahv` | AHV | checks `lim.ahv.*` |
 | `dr` | Nutanix Disaster Recovery | check `pc.limits.dr-policy-vms` |
 | `drpd` | Disaster Recovery - Protection Domain | no check |
-| `files` | Nutanix Files | module |
-| `objects` | Nutanix Objects | module |
+| `files` | Nutanix Files | module, checks `files.capacity.*` |
+| `objects` | Nutanix Objects | module, check `objects.capacity.buckets-per-store` |
 | `fns` | Flow Network Security | module |
 | `fns-ng` | Flow Network Security Next-Gen | module |
 | `fvn` | Flow Virtual Networking | module |

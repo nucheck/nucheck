@@ -52,6 +52,7 @@ collectedAt: ISO
 pc: PrismCentral | null        # null bei einzelnem Prism Element
 clusters: [Cluster]
 files: [FileServer] | fehlt       # Nutanix Files, je File Server ein Eintrag; nur mit lizenziertem Modul und Platz (fehlt sonst, [] = keiner vorhanden)
+objects: [ObjectStore] | fehlt   # Nutanix Objects, je Object Store ein Eintrag; nur mit lizenziertem Modul und Platz (fehlt sonst, [] = keiner vorhanden)
 ```
 
 ## Cluster
@@ -190,8 +191,15 @@ iam:
   directories: [{ name, url, ldaps: bool, secondaryUrls: [str] }]
   samlIdps:    [{ name, signedRequests: bool, certNotAfter }]
 licensing:
-  licenses:   [{ name, type, category, expiresAt }]
-  compliance: [{ service, compliant: bool, enforcement }]
+  licenses:   [{ id, name, type, category, expiresAt, meter ("CORES"|"NODE"|"TIB"|…), quantity, scope ("PC"|"PE"|"PC_PE"|"PC_ONLY") }]
+                    # Quelle: v4 licensing licenses; liefert v4 keine Lizenz (Labor: leer trotz eingespielter Lizenzen), v1 license des Prism Central (pcDetailsDTO.licenses)
+  assignments: [{ clusterId, clusterName, status, violationCount, licenses: [{ id, type, category, name, expiresAt, meter, quantity }] }]
+                    # je am Prism Central registriertem Cluster die zugewiesenen Lizenzen (v1 license); [] = dem Cluster ist keine Lizenz zugewiesen; fehlt ohne v1
+  violations: [{ kind: "CAPACITY"|"EXPIRED"|"FEATURE", clusterId (Cluster oder Prism Central), isPc: bool,
+                 CAPACITY: type, category, meter, shortfall (fehlende Menge); EXPIRED: name, id, type, category, expiresAt, meter, quantity; FEATURE: feature, featureId, entity }]
+                    # Verstöße, die Nutanix selbst meldet (v4 licensing violations)
+  compliance: [{ clusterId, isPc: bool, service ("PRISM"|"AOS"|"FILE"|"OBJECT"|"NDL"|…), licenseType, compliant: bool, enforcement ("LEVEL_10"|"LEVEL_20"), actions: [str],
+                 violations: [{ type: "LICENSE_EXPIRED"|"FEATURE_VIOLATION"|"CAPACITY_VIOLATION"|"UNLICENSED_CLUSTER", since }] }]
   earliestExpiry, hasViolations: bool, nonCompliantFeatures: bool, trialEnded: bool
 dataProtection:
   policies:      [{ id, name, categoryIds: [str], categories: [str], rpoSecs, hasRemote: bool, paused: bool, retentionLocal, retentionRemote,
@@ -231,7 +239,9 @@ antivirus: { servers: [{ name, address, connectionStatus }], policies: [{ id, sh
 notificationPolicies: [{ name, mode: "BLOCK_LIST"|"ALLOW_LIST"|…, extensions: [str], protocols: [str], operations: [str], allShares: bool }]
 replication: { policies: [{ id, name, type, status: "ENABLED"|"DISABLED"|"PARTIALLY_ENABLED" }] (nur Richtlinien, die diesen File Server nennen), jobs: [{ policyId, status, startedAt, endedAt, filesFailed }] (jeweils der neueste je Richtlinie),
                pairs: [{ status, peerStatus }] }
-tiering: { configurations: int, objectStoreProfiles: int }
+tiering: { configurations: int, objectStoreProfiles: int,
+           profiles: [{ name, type ("NUTANIX"|"AWS"|…), sslVerify: bool, retentionDays, enablement ("ALL_CURRENT_MOUNT_TARGETS"|"ALL_CURRENT_FUTURE_MOUNT_TARGETS"|"ALL_FUTURE_MOUNT_TARGETS"|"NONE"), shareIds: [str] }],
+           configs: [{ cooloffSecs, minFileSizeBytes, enablement, shareIds: [str], windowMinutesPerWeek }] }   # Schlüssel und Adresse des Ziels werden nicht übernommen
 recommendations: int
 alerts: [{ title, severity, createdAt, lastOccurredAt, acknowledged: bool, kbArticles: [str] }]   # offene Alarme mit sourceEntity.type = file_server und extId = id
 stats:  { usedBytes, capacityBytes, usedPct, clusterAvailableBytes, physicalUsedBytes, snapshotBytes, tieredBytes, files, connections,
@@ -251,3 +261,35 @@ shares: [{ id, name, protocol: "SMB"|"NFS", secondaryProtocol, type: "STANDARD"|
 **Kapazität:** `capacityBytes` ist die Größe des File Servers selbst (v4.0.a6 `sizeGiBytes`; ohne diese Quelle `fsUsedSpaceBytes` + `freeSpaceBytes`), `usedBytes` der belegte Teil (`fsUsedSpaceBytes`) und `usedPct` daraus. `clusterAvailableBytes` ist `totalAvailableSpaceBytes` (Platz des Clusters, kein Füllstand des File Servers).
 **Quotas:** `entries` enthält nur Einträge, die nicht `_default` heißen; der Standardeintrag steht in `defaultBytes` und `defaultEnforcement`.
 **Platzhalter:** Fehlt ein Teil (zum Beispiel `antivirus` ohne Antivirus-Server), ist er `[]` bzw. `{ servers: [], … }`, wenn die Quelle lesbar war, und fehlt ganz, wenn sie nicht lesbar war.
+
+## ObjectStore
+Ein Object Store ist eine eigene Einheit (wie ein Cluster), egal wie viele Worker-VMs er hat. Er zählt einmal gegen die Lizenz. Quellen: Objects-API v4.1 am Prism Central (Rolle Prism Viewer und zusätzlich Objects Viewer), VM-API, LCM, Monitoring und ein TLS-Handshake.
+```
+id, name, version (deploymentVersion), clusterId, clusterName, domain, hypervisor, createdAt, lastUpdatedAt
+state: "OBJECT_STORE_AVAILABLE"|"OBJECT_STORE_OPERATION_FAILED"|"DEPLOYING_OBJECT_STORE"|…   # Zustand des Stores
+errorMessage: str                  # "" = gelesen, kein Fehler; fehlt, wenn der Store nicht lesbar war
+config: { workers (numWorkerNodes), highPerf: bool, vip, dnsIp, storageVip, publicIps: [str], publicNetworkId, storageNetworkId,
+          certificates: [{ id, dnsNames: [str] }],                 # die API nennt Namen, kein Ablaufdatum
+          tls: { selfSigned: bool, trusted: bool (Kette gegen die Systemzertifikate des Collectors), issuer, subject, notBefore, notAfter, subjectAltNames: [str] }
+              | fehlt (Handshake an der ersten Public-IP, Port 443, nicht möglich: Store vom Collector aus nicht erreichbar) }
+workers: [{ id, name, powerState: "ON"|"OFF", vcpus, memoryBytes, cpuPct, memPct (Ø 2 Stunden), host }]
+                    # VMs mit Namen <store>-<kennung>-workervmresourceconfig-<n> (VM-API)
+lcm: { version, targetVersion, available (neueste verfügbare Version | null), updateAvailable: bool, inventoryFailed: bool }
+                    # LCM-Entität „Objects / Objects Manager“; ein Dienst am Prism Central, für alle Stores gleich
+backends: [{ clusterId, clusterName, name, containerName, isPrimary: bool, totalBytes, availableBytes, logicalUsedBytes, physicalUsedBytes, maxUsagePct, usedPct }]
+                    # usedPct = (total - available) / total des Clusters, nicht nur der Anteil des Stores
+tiering: [{ id, name, type }]       # Ziele (data-movement-targets), [] = keine
+buckets: [{ name, state: "NORMAL"|"DELETING", versioning: "ENABLED"|"DISABLED"|"SUSPENDED", objectLock: bool, objectLockRetentionSecs,
+            cors: bool, staticWebsite: bool, multiProtocol: bool, usedBytes, objects, tieredBytes, pendingTieredBytes, tieredGarbageBytes,
+            replication: { inbound: "UNCONFIGURED"|"ENABLED"|"DISABLED", outbound: "UNCONFIGURED"|"ENABLED"|"DISABLED",
+                           relations: [{ isSource: bool, peer (FQDN des Ziels), peerBucket, lastSyncAt, pendingObjects, pendingBytes,
+                                         fullSyncPendingObjects, fullSyncPendingBytes, fullSyncPct }] } }]
+                    # Der Besitzer eines Buckets wird nicht übernommen (personenbezogen)
+stats: { usedBytes, localBytes, tieredBytes, tieredGarbageBytes, licensingBytes (lokal + getiert, Grundlage der NUS-Lizenz), buckets, objects,
+         getPerSec, putPerSec, ttfbMs, inBps, outBps,
+         getPerSecMax, ttfbMsMax (höchste Fünf-Minuten-Werte des Fensters; die neuesten fünf Minuten sind oft ruhig) }   # Werte des Stores und neuester Wert der Statistik (5-Minuten-Raster, Fenster 2 Stunden); -1 der API = fehlt
+alerts: [{ title, severity, createdAt, lastOccurredAt, acknowledged: bool, kbArticles: [str] }]
+                    # offene Alarme mit sourceEntity.name = Name des Stores und Typ msp_entity/objectstore (im Labor nicht belegt, ohne Alarm)
+```
+**Ausnahmen je Bucket:** Der Schlüssel einer Ausnahme ist `<Store>/<Bucket>` (`eval.key`), die Ebene der Ausnahme der Object Store (wie ein Cluster, mit seiner Id).
+**Platzhalter:** Fehlt ein Teil, war die Quelle nicht lesbar; `[]` heißt gelesen und leer.

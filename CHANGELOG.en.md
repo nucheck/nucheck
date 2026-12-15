@@ -4,6 +4,29 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.16
+
+**New**
+- Files, Smart Tiering: two new checks. “Tiering target without certificate verification” reports targets for which certificate verification is turned off. “Shares without tiering” shows shares that are not part of the tiering configuration (information). Keys and address of the target are not collected.
+- New module **Objects**: the health check evaluates Nutanix Objects stores (state, worker VMs and their load, update, certificate, storage backend, buckets with versioning, replication, static website, CORS, NFS access and object lock). 22 checks in four categories (with end of maintenance and support from the EOL list and the number of buckets against the configuration maximums of the version of the object store); the checks per bucket can be excluded per bucket. Each object store counts once against the license (Objects module and number). The user in Prism Central needs the role Objects Viewer in addition to Prism Viewer; if it is missing, the connection test warns. The certificate is read directly on the object store, which must be reachable from the machine of the health check or collector.
+- License check per cluster: three new checks show which cluster runs without a license, which assigned license has expired or will expire soon, and whether the license quantity covers the cluster (capacity violation as reported by Nutanix). They are based on the license assignment per cluster at Prism Central. A check of the NUS license is added: the used capacity of Files and Objects together is compared with the licensed TiB (warning from 90 %, above that a license violation), together with the report of Nutanix.
+
+**Fixed**
+- Configuration maximums for Files and Objects: the table is chosen by the exact version (the table “5.3.1” for 5.3.1.2 instead of the table “5.3”); if there is no table for the version, the check names the one used instead.
+- Files, checks “shares per file server” and “connections per FSVM”: the limits of the table depend on the size of the FSVMs (vCPUs and memory) and the kind of share. The checks used to pick any matching value, a different one from run to run. Now the limit of the size of the FSVMs applies, for standard shares as the sum of the FSVMs, for distributed shares the limit per file server.
+- License list: if the license API of Prism Central reports no license although some are installed, the collector reads them from the license view of Prism Central. The check of the license expiry at Prism Central was therefore “not checkable” in such environments.
+- Recovery plan jobs: if Prism Central delivers the jobs only through the v4 interface, a successful test failover did not count, because it reports success as “SUCCEEDED” instead of “COMPLETED”. Both spellings now count as success.
+
+**Changed**
+- Reference data: in the EOL/EOS lists Files and Objects no longer carry the note “for later modules”, because the checks of both modules evaluate the lists. In the product field of the configuration maximums the group is called “Add-on modules” instead of “Modules (for later)”. Move and Flow Network Controller keep the note as long as no check uses the list.
+- Files, check “Tiering target reachable”: it is now called “Tiering service reachable”. It checks the partner server, that is the tiering service of the file server, and not the object store as the target; title, description and recommendation say so.
+- The manual check “Immutable snapshots (WORM)” is removed: WORM cannot be turned on for recovery points of the protection policies, and the check had no data it could evaluate.
+- Documentation: for Files the role Files Viewer is recommended in addition to Prism Viewer (not required); Objects needs the role Objects Viewer in addition.
+
+**Notes**
+- Only a collector of this version or newer collects object stores; older collectors keep delivering, without object stores.
+- Licenses with the Objects module name a number of object stores; without a number the module has no place (the Systemhaus license is unlimited). A central instance before this version does not evaluate them.
+
 ## 0.1.15
 
 **New**

@@ -42,3 +42,88 @@ checks:
       en: ["Check the support status of all components.", "Renew support contracts.", "Replace unsupported components.", "Document support terms."]
     sources: ["manuell"]
     eval: { type: manual }
+
+  # ---- Zuordnung je Cluster (Quelle: Prism Central, v1 license und licensing v4 compliances/violations) ----
+
+  - id: lic.cluster-unlicensed
+    scope: cluster
+    severity: critical
+    title: { de: "Cluster ist lizenziert", en: "Cluster is licensed" }
+    expected: { de: "Dem Cluster ist mindestens eine Lizenz zugewiesen", en: "At least one license is assigned to the cluster" }
+    description:
+      de: "Dem am Prism Central registrierten Cluster ist keine Lizenz zugewiesen, oder Nutanix meldet ihn als nicht lizenziert. Je nach Durchsetzungsstufe werden Funktionen eingeschränkt, zum Beispiel Erweiterungen, Upgrades oder der Support."
+      en: "No license is assigned to the cluster registered with Prism Central, or Nutanix reports it as unlicensed. Depending on the enforcement level, features are restricted, for example expansion, upgrades or support."
+    recommendation:
+      de: ["Im Prism Central unter Lizenzen eine passende Lizenz dem Cluster zuweisen.", "Fehlende Lizenzen beim Hersteller oder Händler beschaffen und einspielen.", "Testsysteme und Community-Cluster, die absichtlich ohne Lizenz laufen, über eine Ausnahme kennzeichnen."]
+      en: ["Assign a suitable license to the cluster under Licensing in Prism Central.", "Obtain missing licenses from the vendor or reseller and apply them.", "Mark test systems and community clusters that run without a license on purpose with an exception."]
+    sources: ["v1 license (pcDetailsDTO.clusters)", "v4 licensing compliances (UNLICENSED_CLUSTER)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var L = pc && pc.licensing;
+          var unl = ((L && L.compliance) || []).some(function(x){ return x.clusterId === c.id && (x.violations || []).some(function(v){ return v.type === 'UNLICENSED_CLUSTER'; }); });
+          var e = ((L && L.assignments) || []).filter(function(x){ return x.clusterId === c.id; })[0];
+          if (!unl && !e) return { status: 'unknown', reason: tr('keine Lizenzzuordnung für diesen Cluster gemeldet', 'no license assignment reported for this cluster') };
+          var names = e ? (e.licenses || []).map(function(x){ return x.name || x.type; }) : [];
+          if (unl || names.length === 0) return { status: 'crit', value: tr('Cluster ist nicht lizenziert', 'cluster is not licensed') };
+          return { status: 'ok', value: tr('lizenziert: ', 'licensed: ') + names.join(', ') };
+        })()
+
+  - id: lic.cluster-expiry
+    scope: cluster
+    severity: high
+    title: { de: "Ablauf der Cluster-Lizenzen", en: "Expiry of the cluster licenses" }
+    expected: { de: "Keine zugewiesene Lizenz ist abgelaufen oder läuft bald ab", en: "No assigned license has expired or is about to expire" }
+    description:
+      de: "Eine dem Cluster zugewiesene Lizenz ist abgelaufen oder läuft in Kürze ab. Nach Ablauf ist der Cluster nicht mehr lizenziert, und die Durchsetzungsstufe von Nutanix greift."
+      en: "A license assigned to the cluster has expired or will expire soon. After expiry the cluster is no longer licensed and the enforcement level of Nutanix applies."
+    recommendation:
+      de: ["Lizenz rechtzeitig verlängern oder ersetzen und dem Cluster zuweisen.", "Ablaufdaten regelmäßig kontrollieren."]
+      en: ["Renew or replace the license in time and assign it to the cluster.", "Check the expiry dates regularly."]
+    sources: ["v1 license (pcDetailsDTO.clusters.licenseDetails)", "v4 licensing violations (expiredLicenses)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var L = pc && pc.licensing;
+          var e = ((L && L.assignments) || []).filter(function(x){ return x.clusterId === c.id; })[0];
+          var expired = ((L && L.violations) || []).filter(function(x){ return x.kind === 'EXPIRED' && (x.clusterId === c.id); });
+          if (!e && !expired.length) return { status: 'unknown', reason: tr('keine Lizenzzuordnung für diesen Cluster gemeldet', 'no license assignment reported for this cluster') };
+          var dated = e ? (e.licenses || []).filter(function(x){ return x.expiresAt; }) : [];
+          if (!dated.length && !expired.length) return { status: 'na', reason: tr('keine Lizenz mit Ablaufdatum zugewiesen', 'no license with an expiry date assigned') };
+          var rows = dated.map(function(x){ return { name: x.name || x.type, d: daysUntil(x.expiresAt), at: x.expiresAt }; })
+            .concat(expired.map(function(x){ return { name: x.name || x.type, d: x.expiresAt ? daysUntil(x.expiresAt) : -1, at: x.expiresAt }; }))
+            .filter(function(x){ return x.d !== null; }).sort(function(a, b){ return a.d - b.d; });
+          if (!rows.length) return { status: 'unknown', reason: tr('Ablaufdatum unbekannt', 'expiry date unknown') };
+          var line = function(x){ return x.name + ': ' + (x.d < 0 ? tr('abgelaufen seit ', 'expired ') + (-x.d) + tr(' Tagen', ' days ago') : tr('läuft in ', 'expires in ') + x.d + tr(' Tagen ab', ' days')) + (x.at ? ' (' + dateText(x.at) + ')' : ''); };
+          var d = rows[0].d;
+          var st = d < p.x_crit_days ? 'crit' : (d < p.x_warn_days ? 'warn' : 'ok');
+          return { status: st, value: line(rows[0]), affected: rows.slice(1).map(line) };
+        })()
+    params: { x_warn_days: 60, x_crit_days: 30 }
+
+  - id: lic.cluster-capacity
+    scope: cluster
+    severity: high
+    title: { de: "Lizenzkapazität des Clusters", en: "License capacity of the cluster" }
+    expected: { de: "Die zugewiesenen Lizenzen decken den Cluster ab", en: "The assigned licenses cover the cluster" }
+    description:
+      de: "Die zugewiesenen Lizenzen decken den Cluster nicht ab (zu wenige Cores, Nodes oder TiB), zum Beispiel nach einer Erweiterung um Nodes. Nutanix meldet dazu einen Kapazitätsverstoß."
+      en: "The assigned licenses do not cover the cluster (too few cores, nodes or TiB), for example after adding nodes. Nutanix reports a capacity violation for it."
+    recommendation:
+      de: ["Zusätzliche Lizenzmenge in der genannten Höhe beschaffen und zuweisen.", "Vor Erweiterungen des Clusters den Lizenzbedarf prüfen."]
+      en: ["Obtain and assign the additional license quantity named.", "Check the license demand before expanding the cluster."]
+    sources: ["v4 licensing violations (capacityViolations)", "v4 licensing compliances (CAPACITY_VIOLATION)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var L = pc && pc.licensing;
+          if (!L || !L.violations) return { status: 'unknown', reason: tr('keine Lizenzverstöße gemeldet (Quelle nicht lesbar)', 'no license violations reported (source not readable)') };
+          var v = L.violations.filter(function(x){ return x.kind === 'CAPACITY' && x.clusterId === c.id; });
+          var viaCompliance = (L.compliance || []).some(function(x){ return x.clusterId === c.id && (x.violations || []).some(function(y){ return y.type === 'CAPACITY_VIOLATION'; }); });
+          if (!v.length && !viaCompliance) return { status: 'ok', value: tr('kein Kapazitätsverstoß', 'no capacity violation') };
+          var lines = v.map(function(x){ return (x.type || '') + (x.category ? ' ' + x.category : '') + ': ' + tr('es fehlen ', 'short by ') + x.shortfall + ' ' + (x.meter || ''); });
+          return { status: 'crit', value: lines.length ? lines.join('; ') : tr('Kapazitätsverstoß gemeldet', 'capacity violation reported'), affected: lines };
+        })()

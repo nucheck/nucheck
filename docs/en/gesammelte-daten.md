@@ -24,16 +24,17 @@ Through the API of Prism Central (v4, v3, v2 and v1 via the proxy) these areas a
 | VMs | **Name**, vCPU, memory, operating system as reported by guest tools, power state, categories, protection policy, replication state |
 | Data protection | Protection policies, recovery plans, snapshots (age, count), replication, time and number of the recovery points of a backup software per VM |
 | Security and operations | User management (see below), directory services (name, URL, LDAPS yes/no), SNMP (enabled, v3, number of users), SMTP state, Pulse, SSH keys (**count**, not the keys), hardening settings (SCMA), certificates (expiry) |
-| License and lifecycle | License state, product versions, expiry dates, LCM settings per cluster (automatic inventory with time, automatic NCC update, source of the updates), uploaded update bundles (name, type, size, date) |
+| License and lifecycle | License state (licenses with type, quantity and expiry, assignment of the licenses to the clusters, violations and enforcement level as reported by Nutanix), product versions, expiry dates, LCM settings per cluster (automatic inventory with time, automatic NCC update, source of the updates), uploaded update bundles (name, type, size, date) |
 | Operational events | Tasks of the recent past, settings for alert e-mails, results of NCC checks |
-| Nutanix Files (only with the Files module and a place in the license) | File servers (name, version, size, FSVMs with CPU and memory load, update state), shares (**name**, protocol, limit, usage, file count, snapshots, properties such as encryption, WORM, squash), quotas (kind and limit, without names), directory service (domain, domain controller), DNS records, replication, antivirus, alerts. Names of users, groups and service accounts are not taken over |
+| Nutanix Objects (only with the Objects module and a place in the license) | Object stores (name, version, state, worker VMs with CPU and memory load, storage backends with capacity, certificate with issuer and expiry date, update state), buckets (**name**, versioning, object lock, CORS, static website, NFS access, usage, replication with target and backlog), alerts. The owner of a bucket is not taken over |
+| Nutanix Files (only with the Files module and a place in the license) | File servers (name, version, size, FSVMs with CPU and memory load, update state), shares (**name**, protocol, limit, usage, file count, snapshots, properties such as encryption, WORM, squash), quotas (kind and limit, without names), directory service (domain, domain controller), DNS records, replication, antivirus, Smart Tiering (profile with target type, retention and certificate verification, and configuration with cool-off period, minimum size, time windows and included shares; without keys and address of the target), alerts. Names of users, groups and service accounts are not taken over |
 
 ## Personal data
 
 The Health Check aims at technology, but individual fields may relate to people:
 
 - **User accounts** in Prism Central: user name, type (local, LDAP, SAML), state, last login, creation date. No passwords.
-- **Names** of VMs, hosts, clusters, subnets, categories, file servers and shares. They are chosen freely and may contain, for example, names of people or customers.
+- **Names** of VMs, hosts, clusters, subnets, categories, file servers, object stores and shares as well as buckets. They are chosen freely and may contain, for example, names of people or customers.
 - **Addresses** (IP, host names) of Prism Central, hosts and services.
 - **E-mail addresses** in alert settings may appear in the raw data.
 

@@ -1,0 +1,120 @@
+# Nutanix Objects: Datensicherung der Buckets (Scope objects, je Object Store; je Bucket ausnehmbar).
+# Variable o = Object Store. Fakten: facts-schema.md, Abschnitt „ObjectStore“.
+
+category: objects-protection
+module: objects
+checks:
+  - id: objects.protection.versioning
+    scope: objects
+    severity: medium
+    title: { de: "Buckets ohne Versionierung", en: "Buckets without versioning" }
+    expected: { de: "Versionierung auf allen Buckets eingeschaltet", en: "Versioning enabled on all buckets" }
+    description:
+      de: "Bei mindestens einem Bucket ist die Versionierung ausgeschaltet oder ausgesetzt. Versehentlich gelöschte oder überschriebene Objekte lassen sich dann nicht wiederherstellen."
+      en: "Versioning is turned off or suspended on at least one bucket. Objects that are deleted or overwritten by mistake cannot be restored then."
+    recommendation:
+      de: ["Versionierung auf den betroffenen Buckets einschalten.", "Lifecycle-Regeln für alte Versionen anlegen, damit der Speicher nicht unbegrenzt wächst.", "Buckets, bei denen Versionierung nicht gewünscht ist (zum Beispiel Zwischenspeicher), über eine Ausnahme je Bucket kennzeichnen."]
+      en: ["Enable versioning on the buckets concerned.", "Create lifecycle rules for old versions so that the storage does not grow without limit.", "Mark buckets where versioning is not wanted (for example scratch buckets) with an exception per bucket."]
+    sources: ["v4.1 objects buckets (versioningState)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Buckets mit Versionierung", en: "{ok} of {total} buckets with versioning" }
+      source: "o.buckets"
+      match: "x.versioning !== 'ENABLED'"
+      label: "x.name + (x.versioning ? ' (' + x.versioning + ')' : '')"
+    params: { on_match: warn }
+
+  - id: objects.protection.replication-none
+    scope: objects
+    severity: medium
+    title: { de: "Buckets ohne Replikation", en: "Buckets without replication" }
+    expected: { de: "Alle Buckets werden repliziert", en: "All buckets are replicated" }
+    description:
+      de: "Mindestens ein Bucket wird nicht auf einen anderen Object Store oder Cloud-Speicher repliziert. Fällt der Object Store oder der Standort aus, sind die Daten dieses Buckets nicht mehr verfügbar und bei Verlust nicht wiederherstellbar."
+      en: "At least one bucket is not replicated to another object store or cloud storage. If the object store or the site fails, the data of this bucket is unavailable and cannot be recovered after a loss."
+    recommendation:
+      de: ["Replikation für die Buckets mit wichtigen Daten einrichten (anderer Object Store, anderer Standort).", "Buckets, die nicht repliziert werden sollen, über eine Ausnahme je Bucket kennzeichnen."]
+      en: ["Set up replication for the buckets with important data (other object store, other site).", "Mark buckets that are not to be replicated with an exception per bucket."]
+    sources: ["v4.1 objects buckets (inboundReplicationStatus, outboundReplicationStatus)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Buckets repliziert", en: "{ok} of {total} buckets replicated" }
+      source: "o.buckets"
+      match: "x.replication && x.replication.outbound === 'UNCONFIGURED' && x.replication.inbound === 'UNCONFIGURED'"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: objects.protection.replication-state
+    scope: objects
+    severity: high
+    title: { de: "Replikation der Buckets ausgeschaltet", en: "Bucket replication turned off" }
+    expected: { de: "Keine eingerichtete Replikation ist ausgeschaltet", en: "No configured replication is turned off" }
+    description:
+      de: "Bei mindestens einem Bucket ist die Replikation eingerichtet, aber ausgeschaltet. Die Daten werden dann nicht mehr auf das Ziel kopiert, obwohl sie als geschützt gelten."
+      en: "Replication is set up on at least one bucket, but turned off. The data is then no longer copied to the target although it is considered protected."
+    recommendation:
+      de: ["Die Replikationsregel des Buckets einschalten oder entfernen, wenn sie nicht mehr gebraucht wird.", "Den Grund für das Ausschalten klären."]
+      en: ["Turn on the replication rule of the bucket, or remove it if it is no longer needed.", "Find out why it was turned off."]
+    sources: ["v4.1 objects buckets (inboundReplicationStatus, outboundReplicationStatus)"]
+    eval:
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} Buckets ohne ausgeschaltete Replikation", en: "{ok} of {total} buckets without turned off replication" }
+      source: "o.buckets"
+      match: "x.replication && (x.replication.outbound === 'DISABLED' || x.replication.inbound === 'DISABLED')"
+      label: "x.name"
+    params: { on_match: warn }
+
+  - id: objects.protection.replication-lag
+    scope: objects
+    severity: high
+    title: { de: "Aktualität der Replikation", en: "Replication freshness" }
+    expected: { de: "Letzte Synchronisierung höchstens 24 Stunden her", en: "Last synchronization at most 24 hours ago" }
+    description:
+      de: "Bei mindestens einem replizierten Bucket liegt die letzte Synchronisierung zum Ziel länger zurück als erlaubt. Der Stand auf dem Ziel ist dann veraltet, und bei einem Ausfall gehen die neueren Objekte verloren."
+      en: "For at least one replicated bucket the last synchronization to the target is longer ago than allowed. The state at the target is then stale, and the newer objects are lost in a failure."
+    recommendation:
+      de: ["Verbindung und Zustand des Replikationsziels prüfen (Netzwerk, Zertifikat, Zugangsdaten).", "Den Alarm der Replikation in Prism Central ansehen."]
+      en: ["Check the connection and the state of the replication target (network, certificate, credentials).", "Look at the replication alert in Prism Central."]
+    sources: ["v4.1 objects buckets (replicationRelations.lastSyncTimeUsecs)"]
+    eval:
+      when: "o.buckets && o.buckets.some(function(b){ return b.replication && b.replication.relations && b.replication.relations.some(function(r){ return r.isSource; }); })"
+      when_reason: { de: "Kein Bucket wird repliziert", en: "no bucket is replicated" }
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} replizierten Buckets aktuell", en: "{ok} of {total} replicated buckets up to date" }
+      source: "o.buckets ? o.buckets.filter(function(b){ return b.replication && b.replication.relations && b.replication.relations.some(function(r){ return r.isSource; }); }) : null"
+      match: "x.replication.relations.some(function(r){ return r.isSource && r.lastSyncAt && (_t(now) - _t(r.lastSyncAt)) / 3600000 > p.x_hours; })"
+      label: "x.name + ' (' + tr('zuletzt ', 'last ') + ageAgo(x.replication.relations.filter(function(r){ return r.isSource; })[0].lastSyncAt) + ')'"
+    params: { on_match: warn, x_hours: 24 }
+
+  - id: objects.protection.replication-pending
+    scope: objects
+    severity: medium
+    unverified: true
+    title: { de: "Ausstehende Objekte der Replikation", en: "Pending objects of the replication" }
+    expected: { de: "Höchstens 10000 Objekte warten auf die Replikation", en: "At most 10000 objects wait for replication" }
+    description:
+      de: "Bei mindestens einem Bucket warten viele Objekte auf die Replikation zum Ziel. Das deutet auf ein zu langsames oder gestörtes Ziel hin."
+      en: "At least one bucket has many objects waiting for replication to the target. This points to a target that is too slow or disturbed."
+    recommendation:
+      de: ["Verbindung und Leistung des Replikationsziels prüfen.", "Bandbreite zwischen den Standorten prüfen."]
+      en: ["Check the connection and the performance of the replication target.", "Check the bandwidth between the sites."]
+    sources: ["v4.1 objects buckets (replicationRelations.pendingObjectCount)"]
+    eval:
+      when: "o.buckets && o.buckets.some(function(b){ return b.replication && b.replication.relations && b.replication.relations.some(function(r){ return r.isSource; }); })"
+      when_reason: { de: "Kein Bucket wird repliziert", en: "no bucket is replicated" }
+      type: entities
+      key: "o.name + '/' + x.name"
+      exclude_param: x_exclude
+      summary: { de: "{ok} von {total} replizierten Buckets ohne großen Rückstand", en: "{ok} of {total} replicated buckets without a large backlog" }
+      source: "o.buckets ? o.buckets.filter(function(b){ return b.replication && b.replication.relations && b.replication.relations.some(function(r){ return r.isSource; }); }) : null"
+      match: "x.replication.relations.some(function(r){ return r.isSource && r.pendingObjects > p.x_objects; })"
+      label: "x.name + ' (' + x.replication.relations.filter(function(r){ return r.isSource; })[0].pendingObjects + tr(' Objekte', ' objects') + ')'"
+    params: { on_match: warn, x_objects: 10000 }

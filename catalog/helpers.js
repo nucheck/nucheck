@@ -275,6 +275,10 @@ function jobStatusText(s) {
     case "FAILED": return tr("fehlgeschlagen", "failed");
     case "FAILED_WITH_WARNING": return tr("fehlgeschlagen mit Warnung", "failed with warning");
     case "ABORTED": return tr("abgebrochen", "aborted");
+    case "SUCCEEDED": return tr("erfolgreich", "succeeded");
+    case "SUCCEEDED_WITH_VALIDATION_WARNING": return tr("erfolgreich mit Validierungswarnung", "succeeded with validation warning");
+    case "RUNNING": return tr("läuft", "running");
+    case "QUEUED": return tr("wartet", "queued");
     default: return String(s || "");
   }
 }
@@ -338,20 +342,61 @@ function cmLoaded(product) { return !!(env && env.configmax && env.configmax.pro
 // Tabelle eines Clusters (product: aos | ahv), gewählt über die AOS-Version des Clusters; null = keine.
 function cmCluster(product, cl) { var m = env && env.configmax && env.configmax[product]; return (m && cl && cl.aosVersion && m[cl.aosVersion]) || null; }
 // Tabelle eines File Servers (Nutanix Files), gewählt über seine Version; null = keine.
+function cmObjects(o) { var m = env && env.configmax && env.configmax.objects; return (m && o && o.version && m[o.version]) || null; }
 function cmFiles(fs) { var m = env && env.configmax && env.configmax.files; return (m && fs && fs.version && m[fs.version]) || null; }
 // Grenzwert einer Tabelle, dessen Name alle Wörter (Kleinschreibung) enthält; null = keiner (die Namen der Tabellen sind Portaltexte).
 function cmFind(entry, words) {
   if (!entry || !entry.limits) return null;
-  for (var k in entry.limits) {
+  // sortiert: die Grenzwerte kommen als Go-Map, deren Reihenfolge zufällig ist; ohne Sortierung wäre die Wahl bei mehreren Treffern von Lauf zu Lauf eine andere
+  var keys = [];
+  for (var key in entry.limits) keys.push(key);
+  keys.sort();
+  for (var j = 0; j < keys.length; j++) {
+    var k = keys[j];
     var n = k.toLowerCase(), ok = true;
     for (var i = 0; i < words.length; i++) { if (n.indexOf(words[i]) < 0) { ok = false; break; } }
     if (ok && typeof entry.limits[k] === "number") return { name: k, value: entry.limits[k] };
   }
   return null;
 }
+// Größe einer FSVM im Namen eines Grenzwerts der Tabelle ("… 4 vCPU/12 GB memory", "… 8+ vCPU/24+ GB", "… 12 vCPU/64 - 96 GB"):
+// die kleinste vCPU- und RAM-Zahl, ab der der Grenzwert gilt; null, wenn der Name keine Größe nennt.
+function cmSize(name) { var m = /(\d+)\s*\+?\s*vcpu\s*\/\s*(\d+)/i.exec(name); return m ? { vcpu: +m[1], gb: +m[2] } : null; }
+// Grenzwert je FSVM nach ihrer Größe: unter den Zeilen, deren Name alle Wörter enthält und eine Größe nennt, die die FSVM erreicht
+// (vCPUs und RAM mindestens so groß), gilt die größte; null = keine passende Zeile (die FSVM ist kleiner als jede Zeile).
+function cmFsvmFind(entry, words, vcpus, memBytes) {
+  if (!entry || !entry.limits || !(vcpus > 0) || !(memBytes > 0)) return null;
+  var gb = memBytes / 1073741824, keys = [];
+  for (var key in entry.limits) keys.push(key);
+  keys.sort();
+  var best = null;
+  for (var j = 0; j < keys.length; j++) {
+    var k = keys[j], n = k.toLowerCase(), ok = true;
+    for (var i = 0; i < words.length; i++) { if (n.indexOf(words[i]) < 0) { ok = false; break; } }
+    var sz = cmSize(k);
+    if (!ok || !sz || typeof entry.limits[k] !== "number" || sz.vcpu > vcpus || sz.gb > gb + 0.001) continue;
+    if (!best || sz.vcpu > best.vcpu || (sz.vcpu === best.vcpu && sz.gb > best.gb)) best = { name: k, value: entry.limits[k], vcpu: sz.vcpu, gb: sz.gb };
+  }
+  return best ? { name: best.name, value: best.value } : null;
+}
+// Größe einer FSVM: ihre eigenen Werte, sonst die der Konfiguration des File Servers (je FSVM gleich; die Einzelwerte fehlen,
+// wenn die Schnittstelle sie nicht liefert, so im Labor beim Arbeitsspeicher).
+function fsvmSize(f, x) {
+  var c = (f && f.config) || {};
+  return { vcpus: x.vcpus > 0 ? x.vcpus : c.vcpus, mem: x.memoryBytes > 0 ? x.memoryBytes : c.memoryBytes };
+}
+// Schlechtester Status mehrerer limitStatus-Ergebnisse; „nicht prüfbar“ hat Vorrang (dann ist nichts zu beurteilen).
+function worstStatus(list) {
+  var rank = { ok: 0, info: 1, warn: 2, crit: 3 }, w = null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].status === "unknown") return list[i];
+    if (!w || rank[list[i].status] > rank[w.status]) w = list[i];
+  }
+  return w;
+}
 // Warum es keinen Grenzwert gibt – Begründung für „nicht prüfbar“ (nennt die Datenquelle).
 function cmWhy(product, entry, what) {
-  var names = { pc: "Prism Central", aos: "AOS Storage", ahv: "AHV", dr: "Disaster Recovery", files: "Files" };
+  var names = { pc: "Prism Central", aos: "AOS Storage", ahv: "AHV", dr: "Disaster Recovery", files: "Files", objects: "Objects" };
   if (!cmLoaded(product)) return tr("Referenzdaten „Konfigurations-Maximums ", "Reference data “Configuration maximums ") + (names[product] || product) + tr("“ nicht geladen (Einstellungen → Referenzdaten)", "” not loaded (Settings → Reference data)");
   // entry.reason / entry.reasonEn: Begründung der Go-Seite (keine Tabelle, Größe nicht zuzuordnen)
   if (entry && entry.reason) return tr(entry.reason, entry.reasonEn || entry.reason);

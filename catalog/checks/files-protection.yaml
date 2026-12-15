@@ -142,15 +142,14 @@ checks:
   - id: files.protection.tiering
     scope: files
     severity: medium
-    unverified: true
-    title: { de: "Tiering-Ziel erreichbar", en: "Tiering target reachable" }
-    expected: { de: "Tiering-Ziel erreichbar, wenn Tiering konfiguriert ist", en: "Tiering target reachable if tiering is configured" }
+    title: { de: "Tiering-Dienst erreichbar", en: "Tiering service reachable" }
+    expected: { de: "Tiering-Dienst erreichbar, wenn Tiering konfiguriert ist", en: "Tiering service reachable if tiering is configured" }
     description:
-      de: "Smart Tiering ist konfiguriert, aber ein Partner-Server ist nicht erreichbar. Kalte Daten, die ausgelagert wurden, sind dann nicht lesbar."
-      en: "Smart Tiering is configured but a partner server is not reachable. Cold data that was moved out cannot be read."
+      de: "Smart Tiering ist konfiguriert, aber ein Partner-Server, der Tiering-Dienst des File Servers, ist nicht erreichbar. Kalte Daten, die ausgelagert wurden, sind dann nicht lesbar. Ob der Objektspeicher als Ziel erreichbar ist, prüft diese Prüfung nicht."
+      en: "Smart Tiering is configured but a partner server, the tiering service of the file server, is not reachable. Cold data that was moved out cannot be read. This check does not test whether the object store as the target is reachable."
     recommendation:
-      de: ["Erreichbarkeit und Zugangsdaten des Tiering-Ziels (Objektspeicher) prüfen.", "Verbindung in Files testen."]
-      en: ["Check reachability and credentials of the tiering target (object store).", "Test the connection in Files."]
+      de: ["Den Partner-Server (Tiering-Dienst) in Files prüfen und die Verbindung testen.", "Erreichbarkeit und Zugangsdaten des Tiering-Ziels (Objektspeicher) prüfen."]
+      en: ["Check the partner server (tiering service) in Files and test the connection.", "Check reachability and credentials of the tiering target (object store)."]
     sources: ["v4 files tier-configurations, object-store-profiles", "v4 files partner-servers"]
     eval:
       when: "f.tiering && (f.tiering.configurations > 0 || f.tiering.objectStoreProfiles > 0)"
@@ -161,3 +160,28 @@ checks:
       match: "x.connectionStatus === 'NOT_REACHABLE'"
       label: "x.name"
     params: { on_match: warn }
+
+  - id: files.protection.tiering-coverage
+    scope: files
+    severity: low
+    info: true
+    title: { de: "Freigaben ohne Tiering", en: "Shares without tiering" }
+    expected: { de: "Information", en: "Information" }
+    description:
+      de: "Zeigt die Freigaben, die nicht in der Smart-Tiering-Konfiguration stehen. Ihre kalten Daten bleiben auf dem schnellen Speicher des Clusters. Freigaben mit WORM lassen sich nicht auslagern und werden nicht genannt."
+      en: "Shows the shares that are not part of the Smart Tiering configuration. Their cold data stays on the fast storage of the cluster. Shares with WORM cannot be tiered and are not named."
+    recommendation:
+      de: ["Prüfen, ob die Freigaben in die Tiering-Konfiguration aufgenommen werden sollen (Files → Smart Tiering).", "Freigaben, die bewusst nicht ausgelagert werden, über eine Ausnahme kennzeichnen."]
+      en: ["Check whether the shares should be added to the tiering configuration (Files → Smart Tiering).", "Mark shares that are deliberately not tiered with an exception."]
+    sources: ["v4 files tier-configurations (mountTargetExtIds, mountTargetsEnablementType)"]
+    eval:
+      when: "f.tiering && f.tiering.configurations > 0 && f.tiering.configs"
+      when_reason: { de: "Tiering nicht konfiguriert", en: "tiering not configured" }
+      type: entities
+      key: "x.name"
+      exclude_param: x_exclude
+      summary: { de: "{n} Freigaben ohne Tiering", en: "{n} shares without tiering" }
+      source: "f.shares ? f.shares.filter(function(s){ return !s.worm; }) : null"
+      match: "!f.tiering.configs.some(function(c){ return c.enablement === 'ALL_CURRENT_FUTURE_MOUNT_TARGETS' || (c.shareIds || []).indexOf(x.id) >= 0; })"
+      label: "x.name"
+    params: { on_match: info }

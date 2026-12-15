@@ -198,19 +198,6 @@ checks:
       label: "x.name"
     params: { on_match: crit }
 
-  - id: dp.immutable-snapshots
-    scope: cluster
-    severity: medium
-    title: { de: "Unveränderliche Snapshots (WORM)", en: "Immutable snapshots (WORM)" }
-    expected: { de: "Mindestens eine Policy mit WORM-Schutz", en: "At least one policy with WORM protection" }
-    description:
-      de: "Keine Protection Policy verwendet unveränderliche (WORM-)Snapshots. Ohne diesen Schutz können Recovery Points durch Ransomware oder kompromittierte Administratoren gelöscht werden."
-      en: "No protection policy uses immutable (WORM) snapshots. Without this protection, recovery points can be deleted by ransomware or compromised administrators."
-    recommendation:
-      de: ["Für kritische Workloads Policies mit WORM-Schutz einrichten.", "Retention des WORM-Schutzes an Ransomware-Konzept ausrichten."]
-      en: ["Set up policies with WORM protection for critical workloads.", "Align WORM retention with the ransomware concept."]
-    sources: ["v4:dataprotection isWormProtected"]
-    eval: { type: manual }
   - id: dp.replication-out-of-sync
     scope: cluster
     severity: high
@@ -245,7 +232,7 @@ checks:
     recommendation:
       de: ["Verschlüsselung der Replikation aktivieren.", "Kompression für WAN-Strecken aktivieren."]
       en: ["Enable replication encryption.", "Enable compression for WAN links."]
-    sources: ["v4:datapolicies compressionState, encryptionState"]
+    sources: ["manual (Prism Central): Data Policies v4.3 has no field for compression or encryption of the replication in its protection policies"]
     eval: { type: manual }
   - id: dp.recovery-plans-present
     scope: cluster

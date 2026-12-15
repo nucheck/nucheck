@@ -4,6 +4,29 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.16
+
+**Neu**
+- Files, Smart Tiering: zwei neue Prüfungen. „Tiering-Ziel ohne Zertifikatsprüfung“ meldet Ziele, bei denen die Prüfung des Zertifikats ausgeschaltet ist. „Freigaben ohne Tiering“ zeigt Freigaben, die nicht in der Tiering-Konfiguration stehen (Information). Schlüssel und Adresse des Ziels werden nicht gesammelt.
+- Neues Modul **Objects**: Der Health Check wertet Nutanix-Objects-Stores aus (Zustand, Worker-VMs und deren Last, Update, Zertifikat, Storage Backend, Buckets mit Versionierung, Replikation, statischer Website, CORS, NFS-Zugriff und Object Lock). 22 Prüfungen in vier Kategorien (mit Wartungs- und Supportende nach der EOL-Liste und der Anzahl der Buckets gegen die Konfigurations-Maximums der Version des Object Stores); die Prüfungen je Bucket lassen sich je Bucket ausnehmen. Jeder Object Store zählt einmal gegen die Lizenz (Modul Objects und Anzahl). Der Benutzer in Prism Central braucht zusätzlich zu Prism Viewer die Rolle Objects Viewer; fehlt sie, warnt der Verbindungstest. Das Zertifikat wird direkt am Object Store gelesen, er muss vom Rechner des Health Checks oder Collectors erreichbar sein.
+- Lizenzprüfung je Cluster: drei neue Prüfungen zeigen, welcher Cluster ohne Lizenz läuft, welche zugewiesene Lizenz abgelaufen ist oder bald abläuft und ob die Lizenzmenge den Cluster abdeckt (Kapazitätsverstoß laut Nutanix). Grundlage ist die Lizenzzuordnung je Cluster am Prism Central. Dazu kommt eine Prüfung der NUS-Lizenz: Die belegte Kapazität von Files und Objects zusammen wird mit den lizenzierten TiB verglichen (ab 90 % Warnung, darüber Lizenzverstoß), zusammen mit der Meldung von Nutanix.
+
+**Behoben**
+- Konfigurations-Maximums für Files und Objects: Die Tabelle wird nach der genauen Version gewählt (die Tabelle „5.3.1“ für 5.3.1.2 statt der Tabelle „5.3“); fehlt eine Tabelle der Version, nennt der Check die ersatzweise genutzte.
+- Files, Prüfungen „Freigaben je File Server“ und „Verbindungen je FSVM“: Die Grenzwerte der Tabelle hängen von der Größe der FSVMs (vCPUs und Arbeitsspeicher) und der Art der Freigabe ab. Die Prüfungen wählten bisher irgendeinen passenden Wert, von Lauf zu Lauf einen anderen. Jetzt gilt der Grenzwert der Größe der FSVMs, bei Standardfreigaben als Summe der FSVMs, bei verteilten Freigaben der Grenzwert je File Server.
+- Lizenzliste: Meldet die Lizenz-API von Prism Central keine Lizenz, obwohl welche eingespielt sind, liest der Collector sie aus der Lizenzanzeige des Prism Central. Die Prüfung des Lizenzablaufs am Prism Central war dadurch in solchen Umgebungen „nicht prüfbar“.
+- Recovery-Plan-Jobs: Liefert Prism Central die Jobs nur über die v4-Schnittstelle, zählte ein erfolgreicher Test-Failover nicht, weil sie den Erfolg als „SUCCEEDED“ meldet statt als „COMPLETED“. Beide Schreibweisen gelten jetzt als Erfolg.
+
+**Geändert**
+- Referenzdaten: Bei den EOL/EOS-Listen tragen Files und Objects nicht mehr den Hinweis „für spätere Module“, denn die Prüfungen beider Module werten die Listen aus. Im Auswahlfeld der Konfigurations-Maximums heißt die Gruppe „Zusatzmodule“ statt „Module (für später)“. Move und Flow Network Controller behalten den Hinweis, solange keine Prüfung die Liste nutzt.
+- Files, Prüfung „Tiering-Ziel erreichbar“: Sie heißt jetzt „Tiering-Dienst erreichbar“. Sie prüft den Partner-Server, also den Tiering-Dienst des File Servers, und nicht den Objektspeicher als Ziel; Titel, Beschreibung und Empfehlung sagen das.
+- Die manuelle Prüfung „Unveränderliche Snapshots (WORM)“ entfällt: WORM lässt sich an Recovery Points der Schutzrichtlinien nicht einschalten, die Prüfung hatte keine Daten, die sie bewerten konnte.
+- Dokumentation: Für Files wird zusätzlich zu Prism Viewer die Rolle Files Viewer empfohlen (nicht zwingend); Objects braucht zusätzlich die Rolle Objects Viewer.
+
+**Hinweise**
+- Object Stores sammelt erst ein Collector ab dieser Version; ältere Collectors liefern weiter, ohne Object Stores.
+- Lizenzen mit dem Modul Objects nennen eine Anzahl der Object Stores; ohne Anzahl hat das Modul keinen Platz (die Systemhaus-Lizenz ist unbegrenzt). Eine Zentrale vor dieser Version wertet sie nicht aus.
+
 ## 0.1.15
 
 **Neu**

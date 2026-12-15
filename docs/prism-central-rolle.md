@@ -29,7 +29,17 @@ Der Health Check und der Collector melden sich mit **einem Benutzer** an Prism C
 
 ## Nutanix Files
 
-Für die Prüfungen von Nutanix Files (Modul Files) genügt **Prism Viewer**: Die File Server, Freigaben, Statistiken, Quotas, Verzeichnisdienst und Alarme sind lesbar. Es sind keine zusätzlichen Berechtigungen nötig. Ein Dauer-Collector sammelt die File Server eines Prism Central mit; welche davon ausgewertet werden, entscheidet die Lizenz bei der Zentrale (Anzahl der File Server).
+Für die Prüfungen von Nutanix Files (Modul Files) genügt **Prism Viewer**: Die File Server, Freigaben, Statistiken, Quotas, Verzeichnisdienst und Alarme sind lesbar. Empfohlen wird, dem Dienst-Benutzer **zusätzlich die Rolle Files Viewer** zuzuweisen (auf die File Server oder alle Entitäten). Sie ist für das Lesen nicht erforderlich, deckt aber ab, dass die Files-Schnittstellen je nach Version oder Konfiguration eine eigene Leseberechtigung verlangen. Weitere Berechtigungen sind nicht nötig. Ein Dauer-Collector sammelt die File Server eines Prism Central mit; welche davon ausgewertet werden, entscheidet die Lizenz bei der Zentrale (Anzahl der File Server).
+
+## Nutanix Objects
+
+Für die Prüfungen von Nutanix Objects (Modul Objects) genügt **Prism Viewer allein nicht**: Die Objects-Schnittstelle liefert dann eine leere Liste und lehnt den Zugriff auf Object Stores, Buckets und Storage Backends mit 403 ab. Der Dienst-Benutzer braucht **zusätzlich die Rolle Objects Viewer** (auf die Object Stores oder alle Entitäten), danach sind Object Stores, Buckets, Replikation, Zertifikate, Storage Backends, Statistiken, Version und Alarme lesbar. Weitere Berechtigungen sind nicht nötig, die Rolle ändert nichts.
+
+Fehlt die Rolle, zeigt die Verbindungsprüfung die Object Stores des Prism Central mit einer Warnung („ohne Leserecht auf Objects“), und ihre Prüfungen erscheinen als „nicht prüfbar“.
+
+Das **Zertifikat** des Object Stores liest der Collector direkt an der Client-Adresse des Object Stores (erste Public-IP, Port 443); die Schnittstelle nennt weder Aussteller noch Ablaufdatum. Der Rechner mit dem Collector (oder der Zentrale, bei direkter Anbindung) muss diese Adresse erreichen können. Ist sie nicht erreichbar, erscheinen die beiden Zertifikatsprüfungen als „nicht prüfbar“. Es wird nur das Zertifikat gelesen, keine Daten.
+
+Ein Dauer-Collector sammelt die Object Stores eines Prism Central mit; welche davon ausgewertet werden, entscheidet die Lizenz bei der Zentrale (Anzahl der Object Stores).
 
 ## Was mit nur Prism Viewer fehlt
 

@@ -77,3 +77,48 @@ checks:
       en: ["Check the support status in the support portal.", "Renew support contracts.", "Use supported versions.", "Monitor support terms."]
     sources: ["manuell (Support-Portal)"]
     eval: { type: manual }
+
+  - id: pc.licensing.nus-capacity
+    scope: pc
+    severity: high
+    title: { de: "NUS-Lizenz: belegte Kapazität (Files und Objects)", en: "NUS license: used capacity (Files and Objects)" }
+    expected: { de: "Belegte Kapazität von Files und Objects zusammen höchstens so groß wie die lizenzierte NUS-Menge", en: "Used capacity of Files and Objects together at most as large as the licensed NUS quantity" }
+    description:
+      de: "Die Nutanix-Unified-Storage-Lizenz (NUS) gilt in TiB gemeinsam für Files und Objects. Die belegte Kapazität aller File Server und Object Stores (logische Größe, bei Files mit der ausgelagerten Menge, bei Objects die Lizenznutzung des Object Stores) darf die lizenzierte Menge nicht überschreiten. Gibt es nur Files oder nur Objects, zählt nur dessen Belegung. Ist die Menge überschritten, liegt ein Lizenzverstoß vor. Die Zählweise von Nutanix ist nicht in allen Punkten öffentlich belegt (Objects, Snapshots, Zusammenfassung über mehrere Cluster), deshalb ist die Prüfung noch nicht im Feld verifiziert; maßgeblich bleibt die Meldung von Nutanix, die hier mit angezeigt wird."
+      en: "The Nutanix Unified Storage license (NUS) applies in TiB to Files and Objects together. The used capacity of all file servers and object stores (logical size, for Files including the tiered amount, for Objects the license usage of the object store) must not exceed the licensed quantity. If there is only Files or only Objects, only its usage counts. If the quantity is exceeded, the license is violated. The counting of Nutanix is not publicly documented in every respect (Objects, snapshots, summing over several clusters), so the check is not yet verified in the field; the report of Nutanix, which is shown here as well, remains decisive."
+    recommendation:
+      de: ["Zusätzliche NUS-Kapazität beschaffen und im Prism Central einspielen, oder Daten aufräumen (alte Objekte, Versionen und Snapshots).", "Vor dem Wachsen von Files und Objects den Lizenzbedarf prüfen.", "Ab 90 % der Menge die Erweiterung der Lizenz rechtzeitig planen."]
+      en: ["Obtain additional NUS capacity and apply it in Prism Central, or clean up data (old objects, versions and snapshots).", "Check the license demand before Files and Objects grow.", "Plan the license extension in time from 90 % of the quantity."]
+    sources: ["v1 license (pcDetailsDTO.licenses, NUS)", "v4 licensing violations (capacityViolations)", "v4 files stats (fsUsedSpaceBytes, tiered)", "v4.1 objects object-stores (licensingUsageBytes)"]
+    eval:
+      type: status
+      status: >-
+        (function(){
+          var TIB = 1099511627776;
+          var files = facts.files || [], stores = facts.objects || [];
+          var L = pc && pc.licensing;
+          var report = ((L && L.violations) || []).filter(function(v){ return v.kind === 'CAPACITY' && v.type === 'NUS'; });
+          var rows = [], missing = [];
+          files.forEach(function(f){ var s = f.stats || {}; if (s.usedBytes !== undefined) rows.push({ name: f.name, kind: 'F', bytes: s.usedBytes + (s.tieredBytes || 0) }); else missing.push(f.name); });
+          stores.forEach(function(o){ var s = o.stats || {}; var b = s.licensingBytes !== undefined ? s.licensingBytes : s.usedBytes; if (b !== undefined) rows.push({ name: o.name, kind: 'O', bytes: b }); else missing.push(o.name); });
+          if (!files.length && !stores.length) return { status: 'na', reason: tr('keine File Server oder Object Stores erfasst', 'no file servers or object stores collected') };
+          if (!rows.length) return { status: 'unknown', reason: tr('Belegung der File Server und Object Stores nicht lesbar', 'usage of the file servers and object stores not readable') };
+          if (!L || !L.licenses) return { status: 'unknown', reason: tr('Lizenzen nicht lesbar', 'licenses not readable') };
+          var nus = L.licenses.filter(function(x){ return x.type === 'NUS' && x.meter === 'TIB' && x.quantity !== undefined; });
+          if (!nus.length) return { status: 'unknown', reason: tr('keine NUS-Lizenz in TiB gefunden', 'no NUS license in TiB found') };
+          var licensed = nus.reduce(function(a, x){ return a + x.quantity; }, 0) * TIB;
+          var used = rows.reduce(function(a, r){ return a + r.bytes; }, 0);
+          var tib = function(n){ return bytes(n); };
+          var pct = licensed > 0 ? Math.round(1000 * used / licensed) / 10 : (used > 0 ? 100 : 0);
+          var parts = [];
+          var label = function(k){ return k === 'F' ? tr('Files', 'Files') : tr('Objects', 'Objects'); };
+          ['F', 'O'].forEach(function(k){ var sum = rows.filter(function(r){ return r.kind === k; }).reduce(function(a, r){ return a + r.bytes; }, 0); if (rows.some(function(r){ return r.kind === k; })) parts.push(label(k) + ' ' + tib(sum)); });
+          var value = parts.join(' + ') + ' = ' + tib(used) + ' ' + tr('von', 'of') + ' ' + tib(licensed) + ' (' + pct + ' %)';
+          var affected = rows.map(function(r){ return label(r.kind) + ' ' + r.name + ': ' + tib(r.bytes); });
+          if (report.length) return { status: 'crit', value: value + '; ' + tr('Nutanix meldet einen Kapazitätsverstoß (fehlend: ', 'Nutanix reports a capacity violation (short by: ') + report.map(function(v){ return v.shortfall + ' ' + (v.meter || ''); }).join(', ') + ')', affected: affected };
+          if (used > licensed) return { status: 'crit', value: value + (missing.length ? '; ' + tr('ohne ', 'without ') + missing.join(', ') + tr(' (Belegung nicht lesbar)', ' (usage not readable)') : ''), affected: affected };
+          if (missing.length) return { status: 'unknown', reason: tr('Belegung nicht lesbar: ', 'usage not readable: ') + missing.join(', ') + tr(' (die Summe wäre unvollständig)', ' (the sum would be incomplete)') };
+          if (pct >= p.x_warn_pct) return { status: 'warn', value: value, affected: affected };
+          return { status: 'ok', value: value, affected: affected };
+        })()
+    params: { x_warn_pct: 90 }

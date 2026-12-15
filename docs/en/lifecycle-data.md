@@ -6,6 +6,7 @@ The EOL checks assess whether maintenance and support of a version or hardware a
 - `sw.aos.eol`: AOS
 - `pc.software.eol`: Prism Central
 - `files.health.version-supported`: Nutanix Files (per file server, only with the Files module)
+- `objects.health.version-supported`: Nutanix Objects (per object store, only with the Objects module)
 - `hw.platform-eol`: hardware platform of the hosts
 
 The data comes from the **end-of-life lists in the Nutanix support portal**. It is **loaded per installation**: automatically from the portal or by CSV upload. It is not shipped with the app, because Nutanix marks it as confidential reference data.
@@ -34,7 +35,7 @@ The EOL lists are **public, without a login**. The portal delivers them as JSON 
 | Prism Central | https://portal.nutanix.com/page/documents/eol/list?type=pc | `PC_EOL_information_list.csv` | check `pc.software.eol` |
 | Hardware platforms | https://portal.nutanix.com/page/documents/eol/list?type=platform | `PLATFORM_EOL_information_list.csv` | check `hw.platform-eol` |
 | Files | https://portal.nutanix.com/page/documents/eol/list?type=files | `FILES_EOL_information_list.csv` | Check `files.health.version-supported` |
-| Objects | https://portal.nutanix.com/page/documents/eol/list?type=objects | `OBJECTS-SERVICE_EOL_information_list.csv` | stored |
+| Objects | https://portal.nutanix.com/page/documents/eol/list?type=objects | `OBJECTS-SERVICE_EOL_information_list.csv` | check `objects.health.version-supported` |
 | Move | https://portal.nutanix.com/page/documents/eol/list?type=move | `MOVE_EOL_information_list.csv` | stored |
 | Flow Network Controller | https://portal.nutanix.com/page/documents/eol/list?type=atlas_controller | `ATLAS_CONTROLLER_EOL_information_list.csv` | stored |
 
