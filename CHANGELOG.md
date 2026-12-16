@@ -4,6 +4,19 @@ Deutsch · [English](CHANGELOG.en.md)
 
 Die Änderungen je Version, die neueste zuerst. Sie entsprechen den Texten der Release-Seiten.
 
+## 0.1.17
+
+**Behoben**
+- Statistik-Abfragen am Prism Central: Der Prism Central begrenzt Anfragen und beantwortet schwere Statistik-Abfragen teils nach etwa 30 Sekunden mit einem Fehler oder einer leeren Antwort. Folge waren „nicht prüfbar“ bei CPU-, RAM-, Speicher-Auslastung, Latenz, Speicher-Reichweite, RAM-Reserve, CPU Ready und der Last der Prism-Central-VM. Statistik-Abfragen laufen jetzt nacheinander, die VM-Statistik wird je Messwert abgefragt, und eine leere Antwort ohne Daten wird wiederholt. Fehlt ein einzelner Messwert, bleiben die übrigen erhalten.
+- Last der Prism-Central-VM (CPU, Arbeitsspeicher, Speicher): Fehlen die Messwerte, steht „Wert nicht verfügbar“ statt einer Skript-Fehlermeldung.
+- Doppelte VLAN-Subnetze: Dieselbe VLAN-ID einmal verwaltet (mit IP-Adressverwaltung) und einmal unverwaltet gilt nicht mehr als doppelt. Gemeldet werden zwei oder mehr verwaltete oder zwei oder mehr unverwaltete Subnetze mit derselben VLAN-ID auf demselben vSwitch; der Befund nennt die Art.
+
+**Geändert**
+- Reiter „Quellen“: Fehlermeldungen der API-Abfragen werden vollständig gespeichert (bisher nach 200 Zeichen gekürzt) und lassen sich über den Pfeil neben der Meldung aufklappen.
+
+**Hinweise**
+- Der Lauf dauert bei großen Umgebungen etwas länger, weil die Statistik-Abfragen nicht mehr gleichzeitig laufen.
+
 ## 0.1.16
 
 **Neu**

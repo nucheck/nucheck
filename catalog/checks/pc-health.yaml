@@ -89,7 +89,7 @@ checks:
       crit: crit_above
     eval:
       type: value
-      value: "pc.resources.cpuPct"
+      value: "(pc.resources || {}).cpuPct"
       display: "pc.resources.cpuPct + ' %'"
     params: { warn_above: 80, crit_above: 90 }
 
@@ -115,7 +115,7 @@ checks:
       crit: crit_above
     eval:
       type: value
-      value: "pc.resources.memPct"
+      value: "(pc.resources || {}).memPct"
       display: "pc.resources.memPct + ' %'"
     params: { warn_above: 80, crit_above: 90 }
 
@@ -141,7 +141,7 @@ checks:
       crit: crit_above
     eval:
       type: value
-      value: "pc.resources.diskPct"
+      value: "(pc.resources || {}).diskPct"
       display: "pc.resources.diskPct + ' %'"
     params: { warn_above: 80, crit_above: 90 }
 

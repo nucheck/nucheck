@@ -208,10 +208,10 @@ checks:
     scope: cluster
     severity: low
     title: { de: "Doppelte VLAN-Subnetze", en: "Duplicate VLAN subnets" }
-    expected: { de: "Jede VLAN-ID nur einmal je vSwitch", en: "Each VLAN ID only once per vSwitch" }
+    expected: { de: "Jede VLAN-ID je vSwitch nur einmal verwaltet und nur einmal unverwaltet", en: "Each VLAN ID per vSwitch only once managed and only once unmanaged" }
     description:
-      de: "Mehrere Subnetze verwenden dieselbe VLAN-ID. Das führt leicht zu Fehlzuordnungen von VMs und erschwert den Betrieb."
-      en: "Several subnets use the same VLAN ID. This easily leads to VMs being attached to the wrong network and complicates operations."
+      de: "Mehrere Subnetze verwenden dieselbe VLAN-ID, und zwar entweder mehrfach verwaltet (mit IP-Adressverwaltung) oder mehrfach unverwaltet. Das führt leicht zu Fehlzuordnungen von VMs und erschwert den Betrieb. Dieselbe VLAN-ID einmal verwaltet und einmal unverwaltet ist üblich und gilt nicht als doppelt."
+      en: "Several subnets use the same VLAN ID, either several times managed (with IP address management) or several times unmanaged. This easily leads to VMs being attached to the wrong network and complicates operations. The same VLAN ID once managed and once unmanaged is common and not counted as a duplicate."
     recommendation:
       de: ["Doppelte Subnetze konsolidieren oder eindeutig benennen.", "Netzwerkdokumentation abgleichen."]
       en: ["Consolidate duplicate subnets or name them unambiguously.", "Reconcile the network documentation."]
@@ -223,7 +223,8 @@ checks:
       status: >-
         (function(){
           if (!c.network || !c.network.subnets) return { status: 'unknown', reason: tr('keine Subnetz-Daten', 'no subnet data') };
-          var group = function(l){ var by = {}; l.forEach(function(s){ if (s.type !== 'VLAN') return; var k = (s.vswitch || '') + '|' + s.vlanId; (by[k] = by[k] || []).push(s.name); }); return by; };
+          // managed (IPAM) and unmanaged subnets with the same VLAN ID are meant that way; only equals of the same kind are duplicates
+          var group = function(l){ var by = {}; l.forEach(function(s){ if (s.type !== 'VLAN') return; var k = (s.vswitch || '') + '|' + s.vlanId + '|' + (s.managed === true ? 'm' : 'u'); (by[k] = by[k] || []).push(s.name); }); return by; };
           var kept = c.network.subnets.filter(function(s){ return !nameListed(p.x_exclude, s.name); });
           var by = group(kept), full = group(c.network.subnets);
           var excluded = [];
@@ -231,7 +232,8 @@ checks:
           var dup = Object.keys(by).filter(function(k){ return by[k].length > 1; });
           var keys = [], aff = [];
           var txt = [];
-          dup.forEach(function(k){ txt.push('VLAN ' + k.split('|')[1] + ': ' + by[k].join(', ')); by[k].forEach(function(n){ keys.push(n); aff.push(n + ' (VLAN ' + k.split('|')[1] + ')'); }); });
+          var kind = function(k){ return k.split('|')[2] === 'm' ? tr('verwaltet', 'managed') : tr('unverwaltet', 'unmanaged'); };
+          dup.forEach(function(k){ var id = k.split('|')[1]; txt.push('VLAN ' + id + ' (' + kind(k) + '): ' + by[k].join(', ')); by[k].forEach(function(n){ keys.push(n); aff.push(n + ' (VLAN ' + id + ', ' + kind(k) + ')'); }); });
           return { status: dup.length ? 'warn' : 'ok', value: dup.length ? txt.join('; ') : tr('keine', 'none'), affected: aff, affectedKeys: keys, excluded: excluded };
         })()
 

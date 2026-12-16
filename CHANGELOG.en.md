@@ -4,6 +4,19 @@
 
 The changes per version, newest first. They match the texts of the release pages.
 
+## 0.1.17
+
+**Fixed**
+- Statistics requests to Prism Central: Prism Central limits requests and answers heavy statistics requests partly after about 30 seconds with an error or an empty reply. The result was “not checkable” for CPU, RAM and storage usage, latency, storage runway, RAM headroom, CPU ready and the load of the Prism Central VM. Statistics requests now run one after another, the VM statistics are requested per metric, and an empty reply without data is repeated. If a single metric is missing, the others are kept.
+- Load of the Prism Central VM (CPU, memory, storage): if the values are missing, the result says “Value not available” instead of a script error message.
+- Duplicate VLAN subnets: the same VLAN ID once managed (with IP address management) and once unmanaged is no longer counted as a duplicate. Two or more managed or two or more unmanaged subnets with the same VLAN ID on the same vSwitch are reported; the finding names the kind.
+
+**Changed**
+- “Sources” tab: error messages of the API requests are stored in full (they were cut after 200 characters) and can be expanded with the arrow next to the message.
+
+**Notes**
+- A run takes a little longer in large environments, because the statistics requests no longer run at the same time.
+
 ## 0.1.16
 
 **New**
